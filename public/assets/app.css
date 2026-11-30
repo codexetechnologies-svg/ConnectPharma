@@ -545,6 +545,8 @@ table.data-table tbody tr:hover { background: #f8fafc; }
 }
 .auth-tabs a[aria-current="page"] { background: #fff; color: var(--navy); box-shadow: 0 1px 3px rgba(15,23,42,.12); }
 .auth-view[hidden] { display: none; }
+.clerk-mount { min-height: 2rem; }
+.auth-compliance-badge { display: inline-block; margin: .75rem 0 0; font-weight: 600; }
 .auth-form { display: grid; gap: .875rem; margin: 0; }
 .auth-form[hidden] { display: none; }
 .auth-form > label, .auth-role-fieldset > legend { color: #334155; font-size: .8125rem; font-weight: 700; }

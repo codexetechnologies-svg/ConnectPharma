@@ -83,6 +83,14 @@
     '/admin/audit.html': 'clipboard'
   };
 
+  // Maps the current URL to the canonical .html page path so clean URLs
+  // (/login, /admin/dashboard) behave identically to explicit .html paths.
+  function currentPagePath() {
+    const path = location.pathname.replace(/\/+$/, '') || '/';
+    if (path === '/' || /\.[a-z0-9]+$/i.test(path)) return path;
+    return `${path}.html`;
+  }
+
   function iconMarkup(name, className) {
     const content = ICONS[name];
     if (!content) return '';
@@ -90,7 +98,7 @@
   }
 
   function renderPageHeadingIcon() {
-    const iconName = PAGE_ICONS[location.pathname];
+    const iconName = PAGE_ICONS[currentPagePath()];
     const heading = document.querySelector('main h1, main h2');
     if (iconName && heading && !heading.querySelector('.page-title-icon')) {
       heading.insertAdjacentHTML('afterbegin', iconMarkup(iconName, 'page-title-icon'));
@@ -126,6 +134,35 @@
       ['KYC documents', '/kyc.html'],
       ['Plans', '/subscription-plans.html']
     ]
+  };
+  const DEMO_VIEW_BY_ROLE = {
+    admin: {
+      '/admin/dashboard.html': 'overview',
+      '/admin/accounts.html': 'accounts',
+      '/admin/approvals.html': 'approvals',
+      '/admin/kyc.html': 'kyc',
+      '/admin/revenue.html': 'revenue',
+      '/admin/subscriptions.html': 'plans',
+      '/admin/audit.html': 'audit',
+      '/search.html': 'search',
+      '/map.html': 'coverage'
+    },
+    supplier: {
+      '/supplier/dashboard.html': 'overview',
+      '/supplier/catalogue.html': 'catalogue',
+      '/supplier/enquiries.html': 'enquiries',
+      '/kyc.html': 'kyc',
+      '/subscription-plans.html': 'plans',
+      '/search.html': 'search',
+      '/map.html': 'coverage'
+    },
+    medical_shop: {
+      '/medical-shop/dashboard.html': 'overview',
+      '/kyc.html': 'kyc',
+      '/subscription-plans.html': 'plans',
+      '/search.html': 'search',
+      '/map.html': 'coverage'
+    }
   };
 
   const SESSION_ROLE_KEY = 'connect-pharma-role';
@@ -173,20 +210,34 @@
     return path === '/' + target || path.endsWith(target) || path.endsWith(target.replace(/\.html$/, ''));
   }
 
-  function renderChrome(user = null) {
+  function demoNavigationHref(role, href) {
+    const view = DEMO_VIEW_BY_ROLE[role]?.[href];
+    if (!view) return href;
+    const url = new URL('/demo.html', location.origin);
+    url.searchParams.set('role', role);
+    url.searchParams.set('view', view);
+    return `${url.pathname}${url.search}`;
+  }
+
+  function renderChrome(user = null, isDemoPreview = false) {
     const header = document.getElementById('site-header');
     if (header) {
       const role = user && Object.prototype.hasOwnProperty.call(DASHBOARD_BY_ROLE, user.role)
         ? user.role
         : null;
       const roleKey = role || 'anonymous';
-      const useHomeNavigation = HOME_NAV_PATHS.has(location.pathname);
-      const navKey = `${roleKey}:${useHomeNavigation ? 'home' : 'page'}`;
+      const useHomeNavigation = HOME_NAV_PATHS.has(currentPagePath()) && !isDemoPreview;
+      const navKey = `${roleKey}:${isDemoPreview ? 'demo' : useHomeNavigation ? 'home' : 'page'}`;
       header.classList.toggle('home-navigation', useHomeNavigation);
       const existingNav = header.querySelector('#primary-navigation');
       if (existingNav && header.dataset.navRole === navKey) {
         existingNav.querySelectorAll('a').forEach((link) => {
-          link.classList.toggle('active', isActive(link.getAttribute('href')));
+          const href = link.getAttribute('href');
+          const linkedView = href && new URL(href, location.origin).searchParams.get('view');
+          const currentView = new URLSearchParams(location.search).get('view') || 'overview';
+          link.classList.toggle('active', isDemoPreview && linkedView
+            ? linkedView === currentView
+            : isActive(href));
         });
       } else {
         const authenticated = Boolean(role);
@@ -208,10 +259,16 @@
               <svg class="close-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"></path></svg>
             </button>
             <nav id="primary-navigation" class="main-nav" aria-label="Main navigation">
-              ${navItems.map(([label, href]) =>
-                `<a href="${href}" class="${isActive(href) ? 'active' : ''}">${iconMarkup(NAV_ICONS[label], 'nav-icon')}<span>${label}</span></a>`
-              ).join('')}
-              ${authenticated
+              ${navItems.map(([label, originalHref]) => {
+                const href = isDemoPreview ? demoNavigationHref(role, originalHref) : originalHref;
+                const linkedView = isDemoPreview ? new URL(href, location.origin).searchParams.get('view') : null;
+                const currentView = new URLSearchParams(location.search).get('view') || 'overview';
+                const active = linkedView ? linkedView === currentView : isActive(href);
+                return `<a href="${href}" class="${active ? 'active' : ''}">${iconMarkup(NAV_ICONS[label], 'nav-icon')}<span>${label}</span></a>`;
+              }).join('')}
+              ${isDemoPreview
+                ? `<a class="sign-out" href="/index.html#role-previews">${iconMarkup('logOut', 'nav-icon')}<span>Exit preview</span></a>`
+                : authenticated
                 ? `<button class="sign-out" type="button">${iconMarkup('logOut', 'nav-icon')}<span>Sign out</span></button>`
                 : `<div class="nav-auth-actions"><a href="/login.html?mode=signup">${iconMarkup('userPlus', 'nav-icon')}<span>Create account</span></a><a href="/login.html">${iconMarkup('logIn', 'nav-icon')}<span>Sign in</span></a></div>`}
             </nav>
@@ -241,10 +298,14 @@
             navToggle.focus();
           }
         });
-        const signOutButton = header.querySelector('.sign-out');
+        const signOutButton = header.querySelector('button.sign-out');
         if (signOutButton) {
           signOutButton.addEventListener('click', async () => {
             try {
+              if (window.signOut) {
+                await window.signOut();
+                return;
+              }
               const response = await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' });
               if (!response.ok) throw new Error(`Sign out failed (${response.status}).`);
               clearCachedSessionUser();
@@ -310,14 +371,17 @@
 
   async function protectPage(cachedUser = null) {
     const path = location.pathname;
+    const pagePath = currentPagePath();
     const requiredRole = roleForPath(path);
-    const isKycPage = path === '/kyc.html';
-    const isBillingPage = path === '/subscription-plans.html' || path === '/payment.html';
-    const protectedPage = requiredRole || isKycPage || isBillingPage || path === '/dashboard.html';
+    const isKycPage = pagePath === '/kyc.html';
+    const isBillingPage = pagePath === '/subscription-plans.html' || pagePath === '/payment.html';
+    const protectedPage = requiredRole || isKycPage || isBillingPage || pagePath === '/dashboard.html';
     if (!protectedPage && !document.getElementById('site-header')) return;
 
     try {
-      const response = await fetch('/api/auth/session', { credentials: 'same-origin' });
+      const response = window.authFetch
+        ? await window.authFetch('/api/auth/session')
+        : await fetch('/api/auth/session', { credentials: 'same-origin' });
       if (response.status === 401) {
         clearCachedSessionUser();
         renderChrome();
@@ -333,7 +397,7 @@
         }
         const result = await response.json().catch(() => ({}));
         const configHint = response.status === 503 && result.error === 'Authentication is not configured.'
-          ? ' Add SUPABASE_URL and SUPABASE_ANON_KEY to .env.local, then restart the server.'
+          ? ' Add CLERK_SECRET_KEY and NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY to .env.local, then restart the server.'
           : '';
         throw new Error(`${result.error || `Account verification failed (${response.status}).`}${configHint}`);
       }
@@ -343,21 +407,11 @@
       if (!dashboardPath) {
         throw new Error('Your account role is not recognized. Contact support.');
       }
-      if (user.previewOnly) {
-        const main = document.querySelector('main');
-        if (main && !main.querySelector('[data-preview-banner]')) {
-          const banner = document.createElement('p');
-          banner.className = 'notice info mb-6';
-          banner.dataset.previewBanner = 'true';
-          banner.textContent = 'Local read-only preview. Account changes and write actions are disabled.';
-          main.prepend(banner);
-        }
-      }
       window.cacheSessionRole(user.role);
       window.dispatchEvent(new CustomEvent('connectpharma:role', { detail: { role: user.role } }));
       renderChrome(user);
       if (!protectedPage) return;
-      if (path === '/dashboard.html') {
+      if (pagePath === '/dashboard.html') {
         location.replace(dashboardPath);
         return;
       }
@@ -400,11 +454,16 @@
   }
 
   window.api = async function (path, options = {}) {
-    const response = await fetch(path, {
-      headers: { 'Content-Type': 'application/json' },
-      credentials: 'same-origin',
-      ...options
-    });
+    const response = window.authFetch
+      ? await window.authFetch(path, {
+          headers: { 'Content-Type': 'application/json' },
+          ...options
+        })
+      : await fetch(path, {
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'same-origin',
+          ...options
+        });
     const data = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(data.error || `Request failed (${response.status})`);
     return data;
@@ -472,9 +531,12 @@
       });
     }
     const publicDemoPage = document.body.dataset.publicDemo === 'true';
-    const user = publicDemoPage ? null : cachedSessionUser();
-    // Public demos render anonymous chrome and never query authentication state.
-    renderChrome(user);
+    const requestedDemoRole = new URLSearchParams(location.search).get('role');
+    const demoRole = publicDemoPage && Object.prototype.hasOwnProperty.call(DASHBOARD_BY_ROLE, requestedDemoRole)
+      ? requestedDemoRole
+      : null;
+    const user = publicDemoPage ? (demoRole ? { role: demoRole } : null) : cachedSessionUser();
+    renderChrome(user, Boolean(demoRole));
     if (!publicDemoPage) protectPage(user);
   }
 

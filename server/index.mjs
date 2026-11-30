@@ -6,22 +6,31 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
+import cookieParser from 'cookie-parser';
+import cors from 'cors';
 import {
   DeleteObjectCommand, GetObjectCommand, PutObjectCommand, S3Client
 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { deleteAccountKycObjects, validateAccountKycStorageKeys } from './account-deletion.mjs';
-import { deleteSupabaseAuthUser, findSupabaseAuthUserIdByEmail } from './supabase-admin.mjs';
-import { signInSupabaseUser, signupSupabaseUser } from './supabase-signup.mjs';
-import {
-  requestSupabasePasswordReset,
-  resendSupabaseSignupEmail,
-  SupabaseAuthError,
-  updateSupabasePassword
-} from './supabase-email.mjs';
-import { statusAfterEmailVerification } from './account-status.mjs';
 import { verifyCashfreeWebhookSignature } from './cashfree-webhook.mjs';
-import { getLocalPreviewRole, isLocalPreviewEnabled } from './local-preview.mjs';
+import {
+  LastAdminError,
+  SESSION_COOKIE,
+  assertNotLastActiveAdmin,
+  clearSessionCookie,
+  getJwtSecret,
+  hashPassword,
+  isActiveUser,
+  normalizeEmail,
+  publicUser,
+  setSessionCookie,
+  signSessionToken,
+  validateLoginInput,
+  validateSignupInput,
+  verifyPassword,
+  verifySessionToken
+} from './auth.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
@@ -59,13 +68,9 @@ app.use(express.json({
 
 const PORT = Number(process.env.PORT || 4000);
 const WEB_DIR = join(__dirname, '..', 'public');
-// Supabase project URL and publishable key are public by design (they ship to
-// browsers in Supabase client apps), so they are safe fallbacks. Env vars
-// still take precedence for other environments.
-const SUPABASE_URL = (process.env.SUPABASE_URL || 'https://uijpwczjfbqobbgjthmb.supabase.co').replace(/\/+$/, '');
-const SUPABASE_API_KEY = process.env.SUPABASE_ANON_KEY || process.env.SUPABASE_PUBLISHABLE_KEY || 'sb_publishable_k0cKHDCN8cVAlmviXUmJmw_eOekY2B7';
-const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
 const hasUpstashConfig = Boolean(process.env.UPSTASH_REDIS_REST_URL && process.env.UPSTASH_REDIS_REST_TOKEN);
+const JWT_SECRET = getJwtSecret();
+const hasJwtConfig = Boolean(JWT_SECRET);
 const CONTENT_SECURITY_POLICY = [
   "default-src 'self'",
   "base-uri 'self'",
@@ -77,11 +82,10 @@ const CONTENT_SECURITY_POLICY = [
   "img-src 'self' data: blob: https://*.googleapis.com https://*.gstatic.com https://*.google.com https://*.googleusercontent.com",
   "font-src 'self' data: https://fonts.gstatic.com",
   "connect-src 'self' https://*.googleapis.com https://*.gstatic.com https://*.cashfree.com",
-  "frame-src 'self' https://cashfree.com https://*.cashfree.com",
+  "frame-src 'self' https://cashfree.com https://*.cashfree.com https://challenges.cloudflare.com",
   "worker-src 'self' blob:"
 ].join('; ');
 let r2Client;
-let supabaseAuthIdColumnAvailable;
 
 if (process.env.TRUST_PROXY_HOPS) {
   const proxyHops = Number(process.env.TRUST_PROXY_HOPS);
@@ -112,6 +116,13 @@ app.use((_req, res, next) => {
   next();
 });
 
+// Cookie parsing for the JWT session and CORS for credentialed cross-origin
+// calls when PUBLIC_APP_URL names an explicit frontend origin.
+app.use(cookieParser());
+if (process.env.PUBLIC_APP_URL) {
+  app.use(cors({ origin: process.env.PUBLIC_APP_URL.replace(/\/+$/, ''), credentials: true }));
+}
+
 // ---------- helpers ----------
 
 function asyncRoute(fn) {
@@ -119,10 +130,11 @@ function asyncRoute(fn) {
     console.error(`${req.method} ${req.path} failed:`, error);
     if (['22P02', '42P01', '42703', '42704', '42804'].includes(error?.code)) {
       return res.status(503).json({
-        error: 'Required workflow schema is missing. Apply database/migrations/0003_admin_billing_kyc.sql after reviewing it and backing up the database.'
+        error: 'Required workflow schema is missing. Apply database/migrations/0003_admin_billing_kyc.sql after reviewing it and backing up the database.',
+        code: 'schema_missing'
       });
     }
-    res.status(500).json({ error: 'Something went wrong.' });
+    res.status(500).json({ error: 'Something went wrong.', code: 'internal_error' });
   });
 }
 
@@ -188,7 +200,6 @@ function requestLimiter(name, maxRequests, windowSeconds) {
 
 const apiRateLimit = requestLimiter('api', 300, 900);
 const publicDataRateLimit = requestLimiter('public-data', 30, 60);
-const loginRateLimit = requestLimiter('login', 8, 900);
 const signupRateLimit = requestLimiter('signup', 5, 900);
 
 function getCashfreeConfig() {
@@ -294,18 +305,13 @@ class AccountDeletionFailure extends Error {
 async function processAccountDeletion(jobId) {
   const [job] = await sql`
     select account_id as "accountId", requested_by as "requestedBy",
-           supabase_auth_id as "supabaseAuthId", reason,
-           storage_keys as "storageKeys"
+           reason, storage_keys as "storageKeys"
     from account_deletion_jobs
     where id = ${jobId} and status = 'pending'
   `;
   if (!job) return false;
-  if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY || !job.supabaseAuthId) {
-    throw new AccountDeletionFailure(
-      'Supabase Auth deletion is not configured for this account.',
-      'Server-side Supabase Auth deletion is not configured. Account deletion was not completed; contact an administrator.'
-    );
-  }
+  // Password auth keeps credentials in the users row itself, so deleting the
+  // account row removes the sign-in identity; no external IdP cleanup needed.
   let storageKeys;
   try {
     storageKeys = validateAccountKycStorageKeys({
@@ -323,19 +329,6 @@ async function processAccountDeletion(jobId) {
     throw new AccountDeletionFailure(
       'R2 configuration is unavailable for account deletion.',
       'Private R2 storage must be configured before this account’s documents can be deleted. The account remains suspended; retry after setup.'
-    );
-  }
-
-  try {
-    await deleteSupabaseAuthUser({
-      baseUrl: SUPABASE_URL,
-      serviceRoleKey: SUPABASE_SERVICE_ROLE_KEY,
-      userId: job.supabaseAuthId
-    });
-  } catch (error) {
-    throw new AccountDeletionFailure(
-      `Supabase Auth cleanup failed: ${error.message}`,
-      'Supabase Auth could not remove this account. The application account remains suspended; retry after checking Supabase admin access.'
     );
   }
 
@@ -360,8 +353,7 @@ async function processAccountDeletion(jobId) {
 
   return sql.begin(async (tx) => {
     const [lockedJob] = await tx`
-      select account_id as "accountId", requested_by as "requestedBy",
-             supabase_auth_id as "supabaseAuthId", reason
+      select account_id as "accountId", requested_by as "requestedBy", reason
       from account_deletion_jobs
       where id = ${jobId} and status = 'pending'
       for update
@@ -402,82 +394,6 @@ async function processAccountDeletion(jobId) {
   });
 }
 
-function readCookie(req, name) {
-  const cookieHeader = req.headers.cookie;
-  if (!cookieHeader) return null;
-  const cookie = cookieHeader.split(';').map((part) => part.trim()).find((part) => part.startsWith(`${name}=`));
-  if (!cookie) return null;
-  try {
-    return decodeURIComponent(cookie.slice(name.length + 1));
-  } catch {
-    return null;
-  }
-}
-
-function writeAuthCookies(res, session) {
-  const secure = process.env.NODE_ENV === 'development' ? '' : '; Secure';
-  const accessMaxAge = Math.max(60, Number(session.expires_in) || 3600);
-  const cookies = [
-    `cp_access_token=${encodeURIComponent(session.access_token)}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${accessMaxAge}${secure}`,
-    `cp_refresh_token=${encodeURIComponent(session.refresh_token)}; HttpOnly; SameSite=Lax; Path=/; Max-Age=2592000${secure}`
-  ];
-  res.setHeader('Set-Cookie', cookies);
-}
-
-function clearAuthCookies(res) {
-  const secure = process.env.NODE_ENV === 'development' ? '' : '; Secure';
-  res.setHeader('Set-Cookie', [
-    `cp_access_token=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0${secure}`,
-    `cp_refresh_token=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0${secure}`,
-    'cp_preview_role=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0'
-  ]);
-}
-
-function getPreviewRole(req) {
-  return getLocalPreviewRole({
-    enabled: isLocalPreviewEnabled(),
-    remoteAddress: req.socket?.remoteAddress,
-    role: readCookie(req, 'cp_preview_role')
-  });
-}
-
-function isLocalPreviewRequest(req) {
-  return isLocalPreviewEnabled() &&
-    getLocalPreviewRole({
-      enabled: true,
-      remoteAddress: req.socket?.remoteAddress,
-      role: 'supplier'
-    }) === 'supplier';
-}
-
-function writePreviewCookie(res, role) {
-  const maxAge = 4 * 60 * 60;
-  res.setHeader('Set-Cookie', [
-    `cp_access_token=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0`,
-    `cp_refresh_token=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0`,
-    `cp_preview_role=${role}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${maxAge}`
-  ]);
-}
-
-function hasSupabaseAuthConfig() {
-  return Boolean(SUPABASE_URL && SUPABASE_API_KEY);
-}
-
-function getAuthEmailRedirectUrl(path = '/login.html?verified=1') {
-  if (!process.env.PUBLIC_APP_URL) return null;
-  try {
-    const appUrl = new URL(process.env.PUBLIC_APP_URL);
-    if (
-      appUrl.username || appUrl.password || appUrl.search || appUrl.hash ||
-      appUrl.pathname !== '/' ||
-      (process.env.NODE_ENV === 'production' && appUrl.protocol !== 'https:')
-    ) return null;
-    return new URL(path, appUrl).toString();
-  } catch {
-    return null;
-  }
-}
-
 function normalizeSignupPhone(value) {
   if (typeof value !== 'string') return null;
   const input = value.trim();
@@ -489,137 +405,82 @@ function normalizeSignupPhone(value) {
   return null;
 }
 
-async function removeSignupReservation(accountId) {
-  await sql`
-    delete from users
-    where id = ${accountId} and supabase_auth_id is null and status = 'pending'
-  `;
-}
-
-async function getSupabaseUser(accessToken) {
-  const response = await fetch(`${SUPABASE_URL}/auth/v1/user`, {
-    headers: {
-      apikey: SUPABASE_API_KEY,
-      Authorization: `Bearer ${accessToken}`
-    },
-    signal: AbortSignal.timeout(8000)
-  });
-  if (response.status === 401 || response.status === 403) return null;
-  if (!response.ok) throw new Error(`Supabase user verification failed (${response.status}).`);
-  return response.json();
-}
-
-async function refreshSupabaseSession(refreshToken) {
-  const response = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=refresh_token`, {
-    method: 'POST',
-    headers: { apikey: SUPABASE_API_KEY, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ refresh_token: refreshToken }),
-    signal: AbortSignal.timeout(8000)
-  });
-  if (response.status === 400 || response.status === 401) return null;
-  if (!response.ok) throw new Error(`Supabase session refresh failed (${response.status}).`);
-  return response.json();
-}
-
-async function findAccount(authUser) {
-  if (!authUser?.email || !authUser.email_confirmed_at) return null;
-  const [account] = await sql`
-    select id, role, status, full_name as "fullName", email
+// Loads the fresh user row for a verified JWT. Password hash and session
+// version are internal-only fields; callers receive the raw row and must use
+// publicUser() before responding.
+async function findUserById(userId) {
+  const [user] = await sql`
+    select id, role, email, phone, full_name as "fullName", status,
+           is_active as "isActive", email_verified as "emailVerified",
+           onboarding_details as "onboardingDetails",
+           consent_accepted_at as "consentAcceptedAt",
+           created_at as "createdAt", updated_at as "updatedAt"
     from users
-    where lower(email) = ${authUser.email.toLowerCase()}
+    where id = ${userId}
     limit 1
   `;
-  if (!account) return null;
-
-  if (supabaseAuthIdColumnAvailable === undefined) {
-    const [schema] = await sql`
-      select exists (
-        select 1 from information_schema.columns
-        where table_schema = 'public' and table_name = 'users'
-          and column_name = 'supabase_auth_id'
-      ) as available
-    `;
-    supabaseAuthIdColumnAvailable = Boolean(schema.available);
-  }
-  if (!supabaseAuthIdColumnAvailable) return account;
-  if (!validUuid(authUser.id)) return null;
-
-  const [linked] = await sql`
-    update users
-    set supabase_auth_id = coalesce(supabase_auth_id, ${authUser.id}),
-        email_verified = true, updated_at = now()
-    where id = ${account.id}
-      and (supabase_auth_id is null or supabase_auth_id = ${authUser.id})
-    returning id
-  `;
-  return linked ? account : null;
+  return user || null;
 }
 
-function requireAccount(...roles) {
+function authNotConfigured(res) {
+  return res.status(503).json({ error: 'Authentication is not configured.', code: 'auth_not_configured' });
+}
+
+// Verifies the JWT session cookie and attaches req.user (fresh DB row).
+// Pending accounts keep a session so they can finish onboarding; suspended,
+// rejected, and deactivated accounts are cut off immediately.
+function requireAuth() {
   return async (req, res, next) => {
-    const previewRole = getPreviewRole(req);
-    if (previewRole) {
-      if (roles.length && !roles.includes(previewRole)) {
-        return res.status(403).json({ error: 'You do not have permission to access this resource.' });
-      }
-      req.previewOnly = true;
-      req.account = {
-        id: previewRole === 'supplier'
-          ? '00000000-0000-4000-8000-000000000001'
-          : previewRole === 'medical_shop'
-            ? '00000000-0000-4000-8000-000000000002'
-            : '00000000-0000-4000-8000-000000000003',
-        fullName: previewRole === 'supplier'
-          ? 'Local Distributor Preview'
-          : previewRole === 'medical_shop'
-            ? 'Local Retailer Preview'
-            : 'Local Admin Preview',
-        email: 'preview@localhost',
-        role: previewRole,
-        status: 'approved'
-      };
-      return next();
+    if (!hasJwtConfig) return authNotConfigured(res);
+    const token = req.cookies?.[SESSION_COOKIE];
+    if (!token) {
+      return res.status(401).json({ error: 'Please sign in to continue.', code: 'unauthenticated' });
     }
-
-    if (!hasSupabaseAuthConfig()) {
-      return res.status(503).json({ error: 'Authentication is not configured.' });
+    const payload = await verifySessionToken(token, JWT_SECRET);
+    if (!payload) {
+      return res.status(401).json({ error: 'Your session has expired. Please sign in again.', code: 'invalid_session' });
     }
-
     try {
-      let authUser = null;
-      const accessToken = readCookie(req, 'cp_access_token');
-      const refreshToken = readCookie(req, 'cp_refresh_token');
-      if (accessToken) authUser = await getSupabaseUser(accessToken);
-
-      if (!authUser && refreshToken) {
-        const refreshed = await refreshSupabaseSession(refreshToken);
-        if (refreshed?.access_token && refreshed?.refresh_token) {
-          writeAuthCookies(res, refreshed);
-          authUser = await getSupabaseUser(refreshed.access_token);
-        }
+      const user = await findUserById(payload.userId);
+      if (!user || !isActiveUser(user)) {
+        return res.status(401).json({ error: 'Please sign in to continue.', code: 'unauthenticated' });
       }
-
-      if (!authUser) {
-        clearAuthCookies(res);
-        return res.status(401).json({ error: 'Please sign in to continue.' });
-      }
-
-      const account = await findAccount(authUser);
-      if (!account || account.status !== 'approved') {
-        clearAuthCookies(res);
-        return res.status(403).json({ error: 'This account is not approved for access.' });
-      }
-      if (roles.length && !roles.includes(account.role)) {
-        return res.status(403).json({ error: 'You do not have permission to access this resource.' });
-      }
-
-      req.account = account;
+      req.user = user;
       next();
     } catch (error) {
       console.error(`Authentication failed for ${req.method} ${req.path}:`, error);
-      res.status(503).json({ error: 'Authentication service is temporarily unavailable.' });
+      res.status(503).json({ error: 'Authentication service is temporarily unavailable.', code: 'auth_unavailable' });
     }
   };
+}
+
+// Portal guard: requires an approved application account in one of the given
+// roles. req.account mirrors the shape the rest of the API already uses.
+function requireAccount(...roles) {
+  const authenticate = requireAuth();
+  return (req, res, next) => {
+    authenticate(req, res, async () => {
+      try {
+        const account = req.user;
+        if (account.status !== 'approved') {
+          return res.status(403).json({ error: 'This account is not approved for access.', code: 'account_not_approved' });
+        }
+        if (roles.length && !roles.includes(account.role)) {
+          return res.status(403).json({ error: 'You do not have permission to access this resource.', code: 'forbidden' });
+        }
+        req.account = account;
+        next();
+      } catch (error) {
+        console.error(`Account resolution failed for ${req.method} ${req.path}:`, error);
+        res.status(503).json({ error: 'Authentication service is temporarily unavailable.', code: 'auth_unavailable' });
+      }
+    });
+  };
+}
+
+// Admin guard: an approved account with the admin role.
+function requireAdmin() {
+  return requireAccount('admin');
 }
 
 function requireSameOrigin(req, res, next) {
@@ -637,379 +498,217 @@ function requireSameOrigin(req, res, next) {
 }
 
 app.use('/api', apiRateLimit);
+const PUBLIC_API_PATHS = new Set(['/health', '/config', '/public-config']);
 app.use('/api', (req, res, next) => {
   // Surface a clear configuration error instead of a generic 500 when the
   // deployment is missing DATABASE_URL (e.g. env vars not yet added on Vercel).
-  if (!databaseUrl && req.path !== '/health') {
+  // Public config/health routes stay reachable so the frontend can still boot.
+  if (!databaseUrl && !PUBLIC_API_PATHS.has(req.path)) {
     return res.status(503).json({
-      error: 'Database is not configured on this deployment. Set DATABASE_URL in the hosting environment and redeploy.'
+      error: 'Database is not configured on this deployment. Set DATABASE_URL in the hosting environment and redeploy.',
+      code: 'database_not_configured'
     });
   }
   next();
 });
-app.use('/api', (req, res, next) => {
-  const previewRole = getPreviewRole(req);
-  const readOnlyMethod = ['GET', 'HEAD', 'OPTIONS'].includes(req.method);
-  if (!previewRole || readOnlyMethod || req.path === '/auth/preview' || req.path === '/auth/logout') {
-    return next();
-  }
-  return res.status(403).json({ error: 'Local role preview is read-only. Sign out of preview to continue.' });
-});
-
 // ---------- config / health ----------
 
 app.get('/api/config', (req, res) => {
   res.json({
     googleMapsApiKey: process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY || '',
-    localRolePreview: isLocalPreviewRequest(req)
+    authMethod: 'password'
   });
 });
 
-app.post('/api/auth/preview', requireSameOrigin, (req, res) => {
-  if (!isLocalPreviewRequest(req)) {
-    return res.status(404).json({ error: 'Local role preview is not enabled for this request.' });
-  }
-  const role = req.body?.role;
-  if (!['admin', 'supplier', 'medical_shop'].includes(role)) {
-    return res.status(400).json({ error: 'Choose an admin, distributor, or retailer preview.' });
-  }
-  writePreviewCookie(res, role);
+// Public runtime config for the static frontend. Vercel serves public/ as
+// static files with no build step, so browser code cannot read process.env;
+// this endpoint is the single source of truth. Unauthenticated and safe to
+// cache briefly (publishable values only, never secrets).
+app.get('/api/public-config', (req, res) => {
+  res.setHeader('Cache-Control', 'public, max-age=300');
   res.json({
-    user: {
-      fullName: role === 'supplier'
-        ? 'Local Distributor Preview'
-        : role === 'medical_shop'
-          ? 'Local Retailer Preview'
-          : 'Local Admin Preview',
-      role
-    },
-    previewOnly: true
+    authMethod: 'password',
+    appUrl: process.env.PUBLIC_APP_URL || '',
+    features: {
+      kycUploadEnabled: Boolean(getR2Config()),
+      paymentsEnabled: Boolean(getCashfreeConfig())
+    }
   });
 });
 
-app.post('/api/auth/login', loginRateLimit, requireSameOrigin, asyncRoute(async (req, res) => {
-  const { email, password } = req.body || {};
-  if (!hasSupabaseAuthConfig()) {
-    return res.status(503).json({ error: 'Authentication is not configured.' });
-  }
-  if (
-    typeof email !== 'string' ||
-    typeof password !== 'string' ||
-    !email.trim() ||
-    !password ||
-    email.length > 320 ||
-    password.length > 1024
-  ) {
-    return res.status(400).json({ error: 'Enter your email and password.' });
-  }
+// ---------- password auth (signup / login / logout / me) ----------
 
-  const response = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=password`, {
-    method: 'POST',
-    headers: { apikey: SUPABASE_API_KEY, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email: email.trim(), password }),
-    signal: AbortSignal.timeout(8000)
-  });
-  if (response.status === 400 || response.status === 401) {
-    return res.status(401).json({ error: 'Email or password is incorrect, or the account is not approved.' });
-  }
-  if (!response.ok) throw new Error(`Supabase sign-in failed (${response.status}).`);
+const loginRateLimit = requestLimiter('login', 10, 300);
 
-  const session = await response.json();
-  const account = await findAccount(session.user);
-  if (!account || account.status !== 'approved') {
-    return res.status(403).json({ error: 'Email or password is incorrect, or the account is not approved.' });
-  }
-
-  writeAuthCookies(res, session);
-  res.json({ user: { fullName: account.fullName, role: account.role } });
-}));
+function issueSession(res, user) {
+  return signSessionToken({ userId: user.id, role: user.role }, JWT_SECRET)
+    .then((token) => {
+      setSessionCookie(res, token);
+      return publicUser(user);
+    });
+}
 
 app.post('/api/auth/signup', signupRateLimit, requireSameOrigin, asyncRoute(async (req, res) => {
-  const { fullName, email, phone, password, role, consentAccepted } = req.body || {};
+  if (!hasJwtConfig) return authNotConfigured(res);
+  const input = validateSignupInput(req.body || {});
+  if (!input.ok) {
+    return res.status(400).json({ error: input.error, code: 'invalid_signup' });
+  }
+  const phone = req.body?.phone === undefined || req.body?.phone === null || req.body?.phone === ''
+    ? null
+    : normalizeSignupPhone(req.body.phone);
+  if (req.body?.phone !== undefined && req.body?.phone !== null && req.body?.phone !== '' && !phone) {
+    return res.status(400).json({ error: 'Enter a valid phone number or leave it blank.', code: 'invalid_signup' });
+  }
+
+  const passwordHash = await hashPassword(input.password ?? req.body.password);
+  let user;
+  try {
+    [user] = await sql`
+      insert into users (role, email, phone, full_name, password_hash, status)
+      values (${input.role}, ${input.email}, ${phone}, ${input.fullName}, ${passwordHash}, 'pending')
+      returning id, role, email, phone, full_name as "fullName", status,
+                is_active as "isActive", created_at as "createdAt"
+    `;
+  } catch (error) {
+    if (error?.code === '23505') {
+      return res.status(409).json({ error: 'An account with this email already exists. Try signing in.', code: 'email_taken' });
+    }
+    throw error;
+  }
+
+  const safeUser = await issueSession(res, user);
+  res.status(201).json({ user: safeUser });
+}));
+
+app.post('/api/auth/login', loginRateLimit, requireSameOrigin, asyncRoute(async (req, res) => {
+  if (!hasJwtConfig) return authNotConfigured(res);
+  const input = validateLoginInput(req.body || {});
+  if (!input.ok) {
+    return res.status(400).json({ error: input.error, code: 'invalid_credentials' });
+  }
+
+  const [user] = await sql`
+    select id, role, email, phone, full_name as "fullName", status,
+           is_active as "isActive", password_hash as "passwordHash"
+    from users
+    where lower(email) = ${input.email}
+    limit 1
+  `;
+  // Always run bcrypt.compare so response timing does not reveal whether the
+  // email exists; the client-facing error stays generic either way.
+  const hash = user?.passwordHash || '$2a$12$invalidinvalidinvalidinvalidinvalidinvalidinvalidinv';
+  const matches = await verifyPassword(input.password, hash);
+  if (!user || !matches || !isActiveUser(user)) {
+    return res.status(401).json({ error: 'Invalid email or password', code: 'invalid_credentials' });
+  }
+
+  const safeUser = await issueSession(res, user);
+  res.json({ user: safeUser });
+}));
+
+app.post('/api/auth/logout', requireSameOrigin, (_req, res) => {
+  clearSessionCookie(res);
+  res.json({ success: true });
+});
+
+// Returns the signed-in user (fresh from the database) so the frontend can
+// restore the session after a page reload. Available to pending accounts so
+// onboarding can complete; portal APIs still require approval.
+app.get('/api/auth/me', requireAuth(), asyncRoute(async (req, res) => {
+  res.json({ user: publicUser(req.user) });
+}));
+
+// Legacy alias kept for the shared page chrome: approved portal accounts get
+// { user: { fullName, role } }, pending/unapproved accounts get 403 as before.
+app.get('/api/auth/session', requireAccount(), (req, res) => {
+  res.json({
+    user: { fullName: req.account.fullName, role: req.account.role, email: req.account.email }
+  });
+});
+
+// Returns the signed-in user for post-auth routing. Used by the frontend to
+// route users after sign-in/sign-up.
+app.get('/api/me', requireAuth(), asyncRoute(async (req, res) => {
+  const user = req.user;
+  res.json({
+    user: {
+      id: user.id,
+      email: user.email,
+      fullName: user.fullName,
+      role: user.role,
+      status: user.status,
+      onboardingSubmitted: Boolean(user.onboardingDetails && user.consentAcceptedAt)
+    }
+  });
+}));
+
+// Collects the B2B business details for the signed-in account. The account
+// row already exists from signup; this fills in credentials and consent. The
+// account stays 'pending' until an admin approves it.
+app.post('/api/onboarding', signupRateLimit, requireAuth(), requireSameOrigin, asyncRoute(async (req, res) => {
+  if (!hasJwtConfig) {
+    return res.status(503).json({ error: 'Authentication is not configured.', code: 'auth_not_configured' });
+  }
+  if (req.user.role === 'admin') {
+    return res.status(403).json({ error: 'Admin accounts do not use business onboarding.', code: 'forbidden' });
+  }
+  const { role, fullName, phone, businessName, licenceNumber, licenceType, gstin, district, consentAccepted } = req.body || {};
   const normalizedName = typeof fullName === 'string' ? fullName.trim() : '';
-  const normalizedEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
   const normalizedPhone = phone === undefined || phone === null || phone === ''
     ? null
     : normalizeSignupPhone(phone);
+  const clean = (value, max) => {
+    if (value === undefined || value === null) return '';
+    if (typeof value !== 'string') return null;
+    const trimmed = value.trim().replace(/\s+/g, ' ');
+    return trimmed.length > max ? null : trimmed;
+  };
+  const business = clean(businessName, 200);
+  const licence = clean(licenceNumber, 60);
+  const licenceKind = clean(licenceType, 40);
+  const taxId = clean(gstin, 15);
+  const tnDistrict = clean(district, 80);
+
   if (
-    normalizedName.length < 2 || normalizedName.length > 120 ||
-    !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail) || normalizedEmail.length > 320 ||
-    (phone !== undefined && phone !== null && phone !== '' && !normalizedPhone) ||
-    typeof password !== 'string' || password.length < 8 || password.length > 1024 ||
     !['supplier', 'medical_shop'].includes(role) ||
+    normalizedName.length < 2 || normalizedName.length > 120 ||
+    (phone !== undefined && phone !== null && phone !== '' && !normalizedPhone) ||
+    business === null || licence === null || licenceKind === null ||
+    taxId === null || tnDistrict === null ||
     consentAccepted !== true
   ) {
     return res.status(400).json({ error: 'Complete the required fields, choose an account type, and accept the terms.' });
   }
-  if (!hasSupabaseAuthConfig()) {
-    return res.status(503).json({ error: 'Authentication is not configured.' });
-  }
 
-  const emailRedirectTo = getAuthEmailRedirectUrl();
-  if (!emailRedirectTo) {
-    return res.status(503).json({ error: 'Account sign-up needs a valid PUBLIC_APP_URL for email verification.' });
-  }
+  const onboardingDetails = {
+    businessName: business || null,
+    licenceNumber: licence || null,
+    licenceType: licenceKind || null,
+    gstin: taxId ? taxId.toUpperCase() : null,
+    district: tnDistrict || null
+  };
 
-  const [schema] = await sql`
-    select exists (
-      select 1 from information_schema.columns
-      where table_schema = 'public' and table_name = 'users'
-        and column_name = 'supabase_auth_id'
-    ) as auth_id_available
+  const [account] = await sql`
+    update users
+    set role = ${role},
+        full_name = ${normalizedName},
+        phone = coalesce(${normalizedPhone}, phone),
+        onboarding_details = ${sql.json(onboardingDetails)},
+        consent_accepted_at = coalesce(consent_accepted_at, now()),
+        updated_at = now()
+    where id = ${req.user.id} and role <> 'admin'
+    returning id, role, status
   `;
-  if (!schema.auth_id_available) {
-    return res.status(503).json({
-      error: 'Account sign-up is unavailable until database migration 0003_admin_billing_kyc.sql has been applied.'
-    });
-  }
-  supabaseAuthIdColumnAvailable = true;
-
-  const [reservation] = await sql`
-    insert into users (
-      role, email, phone, full_name, status, email_verified, phone_verified, consent_accepted_at
-    )
-    values (${role}, ${normalizedEmail}, ${normalizedPhone}, ${normalizedName},
-            'pending', false, false, now())
-    on conflict do nothing
-    returning id
-  `;
-  if (!reservation) {
-    return res.status(202).json({
-      message: 'If registration can proceed, check your email for next steps. Email verification is required before portal access.'
-    });
-  }
-
-  let authUser;
-  let authUserCreated = false;
-  try {
-    authUser = await signupSupabaseUser({
-      baseUrl: SUPABASE_URL,
-      apiKey: SUPABASE_API_KEY,
-      email: normalizedEmail,
-      password,
-      fullName: normalizedName,
-      phone: normalizedPhone,
-      redirectTo: emailRedirectTo
-    });
-    if (authUser) {
-      authUserCreated = true;
-    } else {
-      authUser = await signInSupabaseUser({
-        baseUrl: SUPABASE_URL,
-        apiKey: SUPABASE_API_KEY,
-        email: normalizedEmail,
-        password
-      });
-    }
-  } catch (error) {
-    console.error('Supabase account sign-up failed:', error);
-    try {
-      await removeSignupReservation(reservation.id);
-    } catch (cleanupError) {
-      console.error('Could not remove the pending account reservation after sign-up failed:', cleanupError);
-      return res.status(503).json({ error: 'Account registration could not be completed. Contact support before trying again.' });
-    }
-    if (error instanceof SupabaseAuthError && /email/i.test(error.providerMessage || '')) {
-      return res.status(503).json({
-        error: 'Supabase could not send the confirmation email. Please try again later or contact support.'
-      });
-    }
-    return res.status(503).json({ error: 'Account registration is temporarily unavailable. Please try again later.' });
-  }
-
-  if (!authUser) {
-    try {
-      await removeSignupReservation(reservation.id);
-    } catch (error) {
-      console.error('Could not remove a duplicate sign-up reservation:', error);
-      return res.status(503).json({ error: 'Account registration could not be completed. Contact support before trying again.' });
-    }
-    return res.status(202).json({
-      message: 'If registration can proceed, check your email for next steps. Email verification is required before portal access.'
-    });
-  }
-
-  const accountStatus = authUser.email_confirmed_at
-    ? statusAfterEmailVerification('pending', role)
-    : 'pending';
-  try {
-    const [linked] = await sql`
-      update users
-      set supabase_auth_id = coalesce(supabase_auth_id, ${authUser.id}),
-          email_verified = ${Boolean(authUser.email_confirmed_at)},
-          status = ${accountStatus},
-          updated_at = now()
-      where id = ${reservation.id}
-        and (supabase_auth_id is null or supabase_auth_id = ${authUser.id})
-      returning id
-    `;
-    if (!linked) throw new Error('Pending account could not be linked to Supabase Auth.');
-  } catch (error) {
-    console.error('Could not link the new Supabase identity to its account record:', error);
-    if (authUserCreated && SUPABASE_SERVICE_ROLE_KEY) {
-      try {
-        await deleteSupabaseAuthUser({
-          baseUrl: SUPABASE_URL,
-          serviceRoleKey: SUPABASE_SERVICE_ROLE_KEY,
-          userId: authUser.id
-        });
-        await removeSignupReservation(reservation.id);
-      } catch (cleanupError) {
-        console.error('Could not roll back an unlinked Supabase sign-up:', cleanupError);
-      }
-    } else if (!authUserCreated) {
-      try {
-        await removeSignupReservation(reservation.id);
-      } catch (cleanupError) {
-        console.error('Could not remove the pending account reservation after linking failed:', cleanupError);
-      }
-    }
-    return res.status(503).json({
-      error: 'Account setup could not be completed. Check your email and contact support before registering again.'
-    });
-  }
-
-  res.status(202).json({
-    message: authUser.email_confirmed_at
-      ? 'Account created and activated. You can sign in.'
-      : 'Account created. Check your email to verify it; portal access is enabled after verification.'
-  });
-}));
-
-app.post('/api/auth/resend-verification', signupRateLimit, requireSameOrigin, asyncRoute(async (req, res) => {
-  const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 320) {
-    return res.status(400).json({ error: 'Enter a valid email address.' });
-  }
-  if (!hasSupabaseAuthConfig()) {
-    return res.status(503).json({ error: 'Authentication is not configured.' });
-  }
-  const redirectTo = getAuthEmailRedirectUrl('/login.html?verified=1');
-  if (!redirectTo) {
-    return res.status(503).json({ error: 'Email verification needs a valid PUBLIC_APP_URL.' });
-  }
-
-  try {
-    await resendSupabaseSignupEmail({
-      baseUrl: SUPABASE_URL,
-      apiKey: SUPABASE_API_KEY,
-      email,
-      redirectTo
-    });
-  } catch (error) {
-    console.error('Supabase verification email resend failed:', error);
-    return res.status(503).json({
-      error: 'The verification email could not be sent. Please try again later or contact support.'
-    });
-  }
-  res.status(202).json({
-    message: 'If this address has an unverified account, a verification email has been sent.'
-  });
-}));
-
-app.post('/api/auth/password-reset', signupRateLimit, requireSameOrigin, asyncRoute(async (req, res) => {
-  const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 320) {
-    return res.status(400).json({ error: 'Enter a valid email address.' });
-  }
-  if (!hasSupabaseAuthConfig()) {
-    return res.status(503).json({ error: 'Authentication is not configured.' });
-  }
-  const redirectTo = getAuthEmailRedirectUrl('/login.html?mode=reset-password');
-  if (!redirectTo) {
-    return res.status(503).json({ error: 'Password reset needs a valid PUBLIC_APP_URL.' });
-  }
-
-  try {
-    await requestSupabasePasswordReset({
-      baseUrl: SUPABASE_URL,
-      apiKey: SUPABASE_API_KEY,
-      email,
-      redirectTo
-    });
-  } catch (error) {
-    console.error('Supabase password reset email request failed:', error);
-    return res.status(503).json({
-      error: 'The password reset email could not be sent. Please try again later or contact support.'
-    });
-  }
-  res.status(202).json({
-    message: 'If an account exists for this address, a password reset email has been sent.'
-  });
-}));
-
-app.post('/api/auth/update-password', signupRateLimit, requireSameOrigin, asyncRoute(async (req, res) => {
-  const accessToken = typeof req.body?.accessToken === 'string' ? req.body.accessToken : '';
-  const password = typeof req.body?.password === 'string' ? req.body.password : '';
-  if (!accessToken || accessToken.length > 4096 || password.length < 8 || password.length > 1024) {
-    return res.status(400).json({ error: 'Use a valid reset link and a password of at least 8 characters.' });
-  }
-  if (!hasSupabaseAuthConfig()) {
-    return res.status(503).json({ error: 'Authentication is not configured.' });
-  }
-
-  try {
-    await updateSupabasePassword({
-      baseUrl: SUPABASE_URL,
-      apiKey: SUPABASE_API_KEY,
-      accessToken,
-      password
-    });
-  } catch (error) {
-    console.error('Supabase password update failed:', error);
-    if (error instanceof SupabaseAuthError && [400, 401, 403].includes(error.status)) {
-      return res.status(400).json({ error: 'The password reset link is invalid or expired. Request a new one.' });
-    }
-    return res.status(503).json({ error: 'Your password could not be updated. Please try again later.' });
-  }
-  res.json({ message: 'Your password has been updated. You can now sign in.' });
-}));
-
-app.post('/api/auth/confirm-email', signupRateLimit, requireSameOrigin, asyncRoute(async (req, res) => {
-  const accessToken = typeof req.body?.accessToken === 'string' ? req.body.accessToken : '';
-  if (!accessToken || accessToken.length > 4096 || !hasSupabaseAuthConfig()) {
-    return res.status(400).json({ error: 'The email verification link is invalid or expired.' });
-  }
-  const authUser = await getSupabaseUser(accessToken);
-  if (!validUuid(authUser?.id) || !authUser.email || !authUser.email_confirmed_at) {
-    return res.status(400).json({ error: 'The email verification link is invalid or expired.' });
-  }
-  const account = await sql.begin(async (tx) => {
-    const [existing] = await tx`
-      select id, role, status
-      from users
-      where lower(email) = ${authUser.email.toLowerCase()}
-        and (supabase_auth_id is null or supabase_auth_id = ${authUser.id})
-      for update
-    `;
-    if (!existing) return null;
-
-    const status = statusAfterEmailVerification(existing.status, existing.role);
-    const [updated] = await tx`
-      update users
-      set supabase_auth_id = coalesce(supabase_auth_id, ${authUser.id}),
-          email_verified = true, status = ${status}, updated_at = now()
-      where id = ${existing.id}
-      returning id, status
-    `;
-    return updated || null;
-  });
   if (!account) {
-    return res.status(404).json({ error: 'Could not match this verified email to an account request. Contact support.' });
+    return res.status(409).json({ error: 'This account cannot be updated. Contact support.' });
   }
-  res.json({ verified: true, status: account.status });
-}));
 
-app.get('/api/auth/session', requireAccount(), (req, res) => {
-  res.json({
-    user: { fullName: req.account.fullName, role: req.account.role, previewOnly: req.previewOnly === true }
+  res.status(201).json({
+    user: { role: account.role, status: account.status },
+    message: 'Application received. Portal access is enabled after admin approval.'
   });
-});
-
-app.post('/api/auth/logout', requireSameOrigin, (_req, res) => {
-  clearAuthCookies(res);
-  res.json({ success: true });
-});
+}));
 
 app.get('/api/health', asyncRoute(async (_req, res) => {
   let database = false;
@@ -1033,9 +732,19 @@ app.get('/api/health', asyncRoute(async (_req, res) => {
                ) as supabase_auth_id,
                exists (
                  select 1 from information_schema.columns
+                 where table_schema = 'public' and table_name = 'users'
+                   and column_name = 'clerk_user_id'
+               ) as clerk_user_id,
+               exists (
+                 select 1 from information_schema.columns
                  where table_schema = 'public' and table_name = 'account_deletion_jobs'
                    and column_name = 'supabase_auth_id'
                ) as deletion_auth_id,
+               exists (
+                 select 1 from information_schema.columns
+                 where table_schema = 'public' and table_name = 'account_deletion_jobs'
+                   and column_name = 'clerk_user_id'
+               ) as deletion_clerk_id,
                exists (
                  select 1 from pg_type t
                  join pg_namespace n on n.oid = t.typnamespace
@@ -1051,7 +760,9 @@ app.get('/api/health', asyncRoute(async (_req, res) => {
       if (!schema.billing_payments) missingAdminWorkflowObjects.push('billing_payments');
       if (!schema.deletion_jobs) missingAdminWorkflowObjects.push('account_deletion_jobs');
       if (!schema.supabase_auth_id) missingAdminWorkflowObjects.push('users.supabase_auth_id');
+      if (!schema.clerk_user_id) missingAdminWorkflowObjects.push('users.clerk_user_id');
       if (!schema.deletion_auth_id) missingAdminWorkflowObjects.push('account_deletion_jobs.supabase_auth_id');
+      if (!schema.deletion_clerk_id) missingAdminWorkflowObjects.push('account_deletion_jobs.clerk_user_id');
       if (!schema.kyc_status_enum) missingAdminWorkflowObjects.push('kyc_document_status');
       if (!schema.kyc_review_columns) missingAdminWorkflowObjects.push('kyc_documents review columns');
     } catch (error) {
@@ -1060,15 +771,44 @@ app.get('/api/health', asyncRoute(async (_req, res) => {
     }
   }
   const adminWorkflows = database && missingAdminWorkflowObjects.length === 0;
+  const core = {
+    database: database ? 'connected' : 'unavailable',
+    auth: hasJwtConfig ? 'configured' : 'not_configured'
+  };
+  // Optional integrations degrade gracefully: the app keeps serving traffic
+  // and each capability reports its own state instead of failing closed.
+  const optional = {
+    rateLimiting: hasUpstashConfig ? 'configured' : 'memory_fallback',
+    kycStorage: getR2Config() ? 'configured' : 'not_configured',
+    billing: getCashfreeConfig() ? 'configured' : 'not_configured',
+    // Password auth stores credentials locally; there is no transactional
+    // email provider wired in, so email delivery is not applicable.
+    email: 'not_applicable',
+    // Deleting a users row removes the password credential; no external
+    // identity provider needs cleanup.
+    identityCleanup: hasJwtConfig ? 'configured' : 'not_configured'
+  };
+  const optionalReady = Object.values(optional).every(
+    (value) => value === 'configured' || value === 'memory_fallback' || value === 'not_applicable'
+  );
+  const status = !database
+    ? 'not_ready'
+    : core.auth === 'configured' && adminWorkflows && optionalReady
+      ? 'ready'
+      : 'degraded';
   res.status(database ? 200 : 503).json({
-    status: database ? 'ready' : 'not_ready',
+    status,
+    core,
+    optional,
     checks: {
       database: database ? 'connected' : 'unavailable',
       adminWorkflows: adminWorkflows ? 'ready' : 'migration_required',
       missingAdminWorkflowObjects,
-      billing: getCashfreeConfig() ? 'configured' : 'not_configured',
-      privateStorage: getR2Config() ? 'configured' : 'not_configured',
-      identityCleanup: SUPABASE_URL && SUPABASE_SERVICE_ROLE_KEY ? 'configured' : 'not_configured'
+      billing: optional.billing,
+      privateStorage: optional.kycStorage,
+      identityCleanup: optional.identityCleanup,
+      rateLimiting: optional.rateLimiting,
+      email: optional.email
     }
   });
 }));
@@ -1271,7 +1011,7 @@ app.get('/api/map/suppliers', publicDataRateLimit, asyncRoute(async (_req, res) 
 // ---------- protected account APIs ----------
 
 app.use('/api/supplier', requireAccount('supplier'));
-app.use('/api/admin', requireAccount('admin'));
+app.use('/api/admin', requireAdmin());
 
 // ---------- supplier catalogue ----------
 
@@ -1716,7 +1456,7 @@ app.post('/api/admin/accounts/:id/approve', requireSameOrigin, asyncRoute(async 
     const [row] = await tx`
       update users
       set status = 'approved', updated_at = now(), session_version = session_version + 1
-      where id = ${req.params.id} and status = 'pending' and email_verified = true and role <> 'admin'
+      where id = ${req.params.id} and status = 'pending' and role <> 'admin'
       returning id
     `;
     if (!row) return false;
@@ -1780,68 +1520,42 @@ app.post('/api/admin/accounts/:id/delete', requireSameOrigin, asyncRoute(async (
   if (req.params.id === req.account.id) {
     return res.status(400).json({ error: 'You cannot delete your own account.' });
   }
-  if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
-    return res.status(503).json({
-      error: 'Configure the server-only SUPABASE_SERVICE_ROLE_KEY before deleting accounts.'
-    });
-  }
-
-  const [target] = await sql`
-    select id, role, email, supabase_auth_id as "supabaseAuthId"
-    from users where id = ${req.params.id}
-  `;
-  if (!target) return res.status(404).json({ error: 'Account not found.' });
-  if (target.role === 'admin') {
-    return res.status(409).json({ error: 'Admin accounts cannot be deleted through this workflow.' });
-  }
-
-  let supabaseAuthId = target.supabaseAuthId;
-  if (!supabaseAuthId) {
-    try {
-      supabaseAuthId = await findSupabaseAuthUserIdByEmail({
-        baseUrl: SUPABASE_URL,
-        serviceRoleKey: SUPABASE_SERVICE_ROLE_KEY,
-        email: target.email
-      });
-    } catch (error) {
-      console.error(`Supabase Auth lookup failed for account ${target.id}:`, error);
-      return res.status(503).json({ error: 'Could not verify this account’s Supabase Auth identity. No deletion was started.' });
-    }
-    if (!supabaseAuthId) {
-      return res.status(409).json({ error: 'No matching Supabase Auth account was found. No deletion was started.' });
-    }
-    if (!validUuid(supabaseAuthId)) {
-      return res.status(503).json({ error: 'The Supabase Auth account ID is invalid. No deletion was started.' });
-    }
-  }
 
   const jobId = await sql.begin(async (tx) => {
     const [account] = await tx`
-      select id, role, status, email, supabase_auth_id as "supabaseAuthId"
+      select id, role, status, email
       from users where id = ${req.params.id} for update
     `;
     if (!account) return { error: 'Account not found.' };
-    if (account.role === 'admin') return { error: 'Admin accounts cannot be deleted through this workflow.' };
-    if (
-      account.email.toLowerCase() !== target.email.toLowerCase() ||
-      (account.supabaseAuthId && account.supabaseAuthId !== supabaseAuthId)
-    ) return { error: 'The account identity changed during deletion setup. Retry the request.' };
-    if (!account.supabaseAuthId) {
-      await tx`
-        update users set supabase_auth_id = ${supabaseAuthId} where id = ${account.id}
-      `;
+    // Last-admin lockout: even though admin accounts are not manageable
+    // through this workflow, guard explicitly so the final active admin can
+    // never be removed if admin management is ever extended.
+    try {
+      await assertNotLastActiveAdmin(
+        async (excludeId) => {
+          const [row] = await tx`
+            select count(*)::int as count from users
+            where role = 'admin' and is_active and status = 'approved' and id <> ${excludeId}
+          `;
+          return row.count;
+        },
+        account.id,
+        account.role
+      );
+    } catch (error) {
+      if (error instanceof LastAdminError) return { error: error.message, code: error.code };
+      throw error;
     }
+    if (account.role === 'admin') return { error: 'Admin accounts cannot be deleted through this workflow.' };
 
     const [existingJob] = await tx`
-      select id, supabase_auth_id as "supabaseAuthId" from account_deletion_jobs
+      select id
+      from account_deletion_jobs
       where account_id = ${account.id} and status in ('pending', 'failed')
       limit 1 for update
     `;
     let activeJobId;
     if (existingJob) {
-      if (existingJob.supabaseAuthId !== supabaseAuthId) {
-        return { error: 'The deletion job is linked to a different Auth identity. Contact support.' };
-      }
       activeJobId = existingJob.id;
       await tx`
         update account_deletion_jobs
@@ -1856,11 +1570,9 @@ app.post('/api/admin/accounts/:id/delete', requireSameOrigin, asyncRoute(async (
         select storage_key as key from kyc_documents where account_id = ${account.id}
       `;
       const [job] = await tx`
-        insert into account_deletion_jobs (
-          account_id, supabase_auth_id, requested_by, reason, storage_keys
-        )
+        insert into account_deletion_jobs (account_id, requested_by, reason, storage_keys)
         values (
-          ${account.id}, ${supabaseAuthId}, ${req.account.id}, ${reason},
+          ${account.id}, ${req.account.id}, ${reason},
           ${tx.json(documents.map((document) => document.key))}
         )
         returning id
@@ -1879,7 +1591,7 @@ app.post('/api/admin/accounts/:id/delete', requireSameOrigin, asyncRoute(async (
     `;
     return activeJobId;
   });
-  if (jobId?.error) return res.status(409).json({ error: jobId.error });
+  if (jobId?.error) return res.status(409).json({ error: jobId.error, code: jobId.code });
 
   try {
     await processAccountDeletion(jobId);
@@ -2430,30 +2142,71 @@ app.get('/about', (req, res, next) => {
   });
 });
 
+// Public, credential-free role previews. These routes intentionally serve the
+// sample-only demo page in both local and production environments.
+app.get(['/preview/admin', '/preview/admin.html'], (_req, res) => {
+  res.redirect(302, '/demo.html?role=admin');
+});
+app.get(['/preview/distributor', '/preview/supplier', '/preview/distributor.html', '/preview/supplier.html'], (_req, res) => {
+  res.redirect(302, '/demo.html?role=supplier');
+});
+app.get(['/preview/retailer', '/preview/medical-shop', '/preview/retailer.html', '/preview/medical-shop.html'], (_req, res) => {
+  res.redirect(302, '/demo.html?role=medical_shop');
+});
+
+// Bare portal roots redirect to each role's dashboard so /admin, /supplier,
+// and /medical-shop work both locally and on Vercel (mirrors vercel.json).
+app.get(['/admin', '/admin/'], (_req, res) => res.redirect(302, '/admin/dashboard.html'));
+app.get(['/supplier', '/supplier/'], (_req, res) => res.redirect(302, '/supplier/dashboard.html'));
+app.get(['/medical-shop', '/medical-shop/'], (_req, res) => res.redirect(302, '/medical-shop/dashboard.html'));
+
 app.use(express.static(WEB_DIR));
 
-// Fallback: unknown non-API GET paths get the landing page. Guarded because
-// the static bundle may not be traced into the serverless function.
+// Clean URLs for local/dev parity with Vercel's cleanUrls: /login resolves to
+// /login.html and /admin/dashboard to /admin/dashboard.html. Truly unknown
+// paths get a real 404 instead of the landing page so missing pages surface.
 app.use((req, res, next) => {
-  if (req.method === 'GET' && !req.path.startsWith('/api')) {
-    res.sendFile(join(WEB_DIR, 'index.html'), (error) => {
-      if (error && !res.headersSent) next(error);
-    });
-    return;
+  if (req.method !== 'GET' && req.method !== 'HEAD') return next();
+  if (req.path.startsWith('/api')) return next();
+  let pathname;
+  try {
+    pathname = decodeURIComponent(req.path);
+  } catch {
+    return next();
   }
-  next();
+  const normalized = pathname.replace(/\/+$/, '') || '/';
+  const candidates = normalized === '/'
+    ? []
+    : [`${normalized}.html`, join(normalized, 'index.html')];
+  for (const candidate of candidates) {
+    const file = join(WEB_DIR, candidate);
+    if (existsSync(file)) {
+      return res.sendFile(file, (error) => {
+        if (error && !res.headersSent) next(error);
+      });
+    }
+  }
+  res.status(404).sendFile(join(WEB_DIR, '404.html'), (error) => {
+    if (error && !res.headersSent) next(error);
+  });
+});
+
+// Unknown API routes get a structured JSON 404 rather than Express's default
+// HTML error page or a misleading static-file fallback.
+app.use('/api', (_req, res) => {
+  res.status(404).json({ error: 'API route not found.', code: 'not_found' });
 });
 
 app.use((error, req, res, next) => {
   if (res.headersSent) return next(error);
   if (error?.type === 'entity.parse.failed') {
-    return res.status(400).json({ error: 'Request body must contain valid JSON.' });
+    return res.status(400).json({ error: 'Request body must contain valid JSON.', code: 'invalid_json' });
   }
   if (error?.type === 'entity.too.large') {
-    return res.status(413).json({ error: 'Request body is too large.' });
+    return res.status(413).json({ error: 'Request body is too large.', code: 'payload_too_large' });
   }
   console.error(`${req.method} ${req.path} failed:`, error);
-  res.status(500).json({ error: 'Something went wrong.' });
+  res.status(500).json({ error: 'Something went wrong.', code: 'internal_error' });
 });
 
 export default app;

@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>Business onboarding — Connect Pharma</title>
+  <link rel="stylesheet" href="/assets/app.css" />
+</head>
+<body>
+  <main class="auth-page">
+    <div class="auth-shell">
+      <section class="auth-panel" aria-labelledby="auth-title">
+        <a class="brand auth-brand" href="/index.html" aria-label="The Connect Pharma home">
+          <img src="/assets/logo.png" alt="The Connect Pharma" />
+        </a>
+        <p class="auth-eyebrow">For your business</p>
+        <h1 id="auth-title">Tell us about your business</h1>
+        <p class="auth-description" id="auth-description">Submit your business credentials. An admin reviews every application before portal access is enabled.</p>
+
+        <p class="notice info auth-compliance-badge">TN Drugs Control Licence-Verified Access</p>
+
+        <section class="auth-view mt-5" id="onboarding-view">
+          <form id="onboarding-form" class="auth-form">
+            <fieldset class="auth-role-fieldset">
+              <legend>Account type</legend>
+              <div class="auth-role-options">
+                <label class="auth-role-option">
+                  <input type="radio" name="role" value="medical_shop" required checked />
+                  <span class="auth-role-copy">
+                    <strong>Retail Pharmacy</strong>
+                    <span>Medical shop</span>
+                  </span>
+                </label>
+                <label class="auth-role-option">
+                  <input type="radio" name="role" value="supplier" required />
+                  <span class="auth-role-copy">
+                    <strong>Wholesale Distributor</strong>
+                    <span>Pharmaceutical supplier</span>
+                  </span>
+                </label>
+              </div>
+            </fieldset>
+            <label for="ob-name">Your name
+              <input id="ob-name" name="fullName" type="text" autocomplete="name" required minlength="2" maxlength="120" />
+            </label>
+            <label for="ob-business">Business name
+              <input id="ob-business" name="businessName" type="text" autocomplete="organization" required maxlength="200" />
+            </label>
+            <label for="ob-licence">TN Drug Licence No. <span class="auth-optional">(Form 20/21 or 20B/21B)</span>
+              <input id="ob-licence" name="licenceNumber" type="text" required maxlength="60" placeholder="e.g. TN/BL/2024/12345" />
+            </label>
+            <label for="ob-licence-type">Licence form
+              <select id="ob-licence-type" name="licenceType" required>
+                <option value="">Select…</option>
+                <option value="Form 20">Form 20 — Wholesale drug licence</option>
+                <option value="Form 21">Form 21 — Retail drug licence</option>
+                <option value="Form 20B">Form 20B — Wholesale (Schedule H etc.)</option>
+                <option value="Form 21B">Form 21B — Retail (Schedule H etc.)</option>
+                <option value="Other">Other licence</option>
+              </select>
+            </label>
+            <label for="ob-gstin">GSTIN <span class="auth-optional">(optional, 15 characters)</span>
+              <input id="ob-gstin" name="gstin" type="text" maxlength="15" placeholder="33AAAPL1234C1ZX" />
+            </label>
+            <label for="ob-district">Tamil Nadu district
+              <select id="ob-district" name="district" required>
+                <option value="">Select…</option>
+                <option>Ariyalur</option><option>Chengalpattu</option><option>Chennai</option>
+                <option>Coimbatore</option><option>Cuddalore</option><option>Dharampuri</option>
+                <option>Dindigul</option><option>Erode</option><option>Karur</option>
+                <option>Kancheepuram</option><option>Kanniyakumari</option><option>Krishnagiri</option>
+                <option>Madurai</option><option>Mayiladuthurai</option><option>Nagapattinam</option>
+                <option>Namakkal</option><option>Nilgiris</option><option>Perambalur</option>
+                <option>Pudukkottai</option><option>Ramanathapuram</option><option>Ranipet</option>
+                <option>Salem</option><option>Sivaganga</option><option>Tenkasi</option>
+                <option>Thanjavur</option><option>Theni</option><option>Thoothukudi</option>
+                <option>Tiruchirappalli</option><option>Tirunelveli</option><option>Tirupathur</option>
+                <option>Tiruppur</option><option>Tiruvallur</option><option>Tiruvannamalai</option>
+                <option>Tiruvarur</option><option>Vellore</option><option>Viluppuram</option>
+                <option>Virudhunagar</option>
+              </select>
+            </label>
+            <label class="auth-consent">
+              <input name="consent" type="checkbox" required />
+              <span>I confirm the details above are current and agree to the <a href="/terms.html" target="_blank" rel="noopener noreferrer">Terms of Use</a> and <a href="/privacy-policy.html" target="_blank" rel="noopener noreferrer">Privacy Policy</a>.</span>
+            </label>
+            <button class="btn btn-primary" type="submit" id="submit-button">Submit application</button>
+          </form>
+          <p class="notice error hidden" id="onboarding-error" role="alert"></p>
+          <p class="notice hidden" id="onboarding-notice" role="status" aria-live="polite"></p>
+          <p class="auth-switch-prompt"><button class="link-button" id="sign-out-link" type="button">Sign out</button></p>
+        </section>
+
+        <section class="auth-view mt-5" id="pending-view" hidden>
+          <p class="notice info">Your application has been submitted and is awaiting admin review. You will be able to access your portal once approved.</p>
+          <p class="auth-switch-prompt"><button class="link-button" id="pending-sign-out" type="button">Sign out</button></p>
+        </section>
+      </section>
+    </div>
+  </main>
+  <script src="/assets/auth-client.js"></script>
+  <script src="/assets/app.js"></script>
+  <script>
+    const form = document.getElementById('onboarding-form');
+    const errorBox = document.getElementById('onboarding-error');
+    const noticeBox = document.getElementById('onboarding-notice');
+    const submitButton = document.getElementById('submit-button');
+    const roleOptions = form.querySelectorAll('.auth-role-option');
+
+    // Pre-select the account type chosen on the role-first gate (/auth.html).
+    const requestedRole = new URLSearchParams(location.search).get('role');
+    let storedRole = null;
+    try { storedRole = sessionStorage.getItem('cp_auth_role'); } catch { /* ignore */ }
+    const gateRole = storedRole === 'distributor' ? 'supplier'
+      : storedRole === 'retailer' ? 'medical_shop'
+      : storedRole === 'admin' ? 'admin'
+      : null;
+    const preselectRole = ['supplier', 'medical_shop'].includes(requestedRole)
+      ? requestedRole
+      : gateRole && gateRole !== 'admin' ? gateRole : null;
+    if (preselectRole) {
+      const input = form.querySelector(`input[name="role"][value="${preselectRole}"]`);
+      if (input) input.checked = true;
+      // Role-appropriate licence form hint (Form 20/21 retail, 20B/21B wholesale).
+      const licenceType = form.elements.licenceType;
+      if (licenceType && !licenceType.value) {
+        licenceType.value = preselectRole === 'supplier' ? 'Form 20B' : 'Form 20';
+      }
+    }
+
+    roleOptions.forEach((option) => {
+      option.classList.toggle('is-selected', option.querySelector('input').checked);
+      option.querySelector('input').addEventListener('change', () => {
+        roleOptions.forEach((item) => item.classList.toggle('is-selected', item.querySelector('input').checked));
+      });
+    });
+
+    function showNotice(message, type) {
+      noticeBox.textContent = message;
+      noticeBox.className = `notice ${type}`;
+    }
+
+    async function loadMe() {
+      const response = await window.authFetch('/api/me');
+      if (response.status === 401) {
+        location.replace('/login.html');
+        return null;
+      }
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || `Could not load your account (${response.status}).`);
+      return data.user;
+    }
+
+    document.getElementById('sign-out-link').addEventListener('click', () => window.signOut());
+    document.getElementById('pending-sign-out').addEventListener('click', () => window.signOut());
+
+    (async () => {
+      try {
+        const me = await loadMe();
+        if (!me) return;
+        if (me.role && me.status === 'approved') {
+          location.replace(window.dashboardForRole(me.role) || '/dashboard.html');
+          return;
+        }
+        // Pending accounts that already submitted business credentials see the
+        // review notice; accounts that haven't yet see the onboarding form.
+        if (me.onboardingSubmitted || (me.status && me.status !== 'pending' && me.status !== 'unprovisioned')) {
+          document.getElementById('onboarding-view').hidden = true;
+          document.getElementById('pending-view').hidden = false;
+          return;
+        }
+        if (me.fullName) form.elements.fullName.value = me.fullName;
+      } catch (error) {
+        errorBox.textContent = error instanceof Error ? error.message : 'Could not verify your session.';
+        errorBox.classList.remove('hidden');
+      }
+    })();
+
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      errorBox.textContent = '';
+      errorBox.classList.add('hidden');
+      noticeBox.classList.add('hidden');
+      submitButton.disabled = true;
+      try {
+        const response = await window.authFetch('/api/onboarding', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            role: form.elements.role.value,
+            fullName: form.elements.fullName.value,
+            businessName: form.elements.businessName.value,
+            licenceNumber: form.elements.licenceNumber.value,
+            licenceType: form.elements.licenceType.value,
+            gstin: form.elements.gstin.value,
+            district: form.elements.district.value,
+            consentAccepted: form.elements.consent.checked
+          })
+        });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(result.error || `Submission failed (${response.status}).`);
+        document.getElementById('onboarding-view').hidden = true;
+        document.getElementById('pending-view').hidden = false;
+        showNotice(result.message || 'Application received.', 'ok');
+      } catch (error) {
+        errorBox.textContent = error instanceof Error ? error.message : 'Could not submit your application.';
+        errorBox.classList.remove('hidden');
+      } finally {
+        submitButton.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>

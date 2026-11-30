@@ -1,8 +1,8 @@
 # Connect Pharma
 
-The active local application is an Express HTML marketplace served from `web/`. This repository also contains a separate Next.js prototype.
+The active application is an Express HTML marketplace served from `public/` and `server/`. Vercel serves the static frontend and runs the Express API as a Node.js Function. This repository also contains a separate Next.js prototype.
 
-`npm run dev` starts the Express app. The Vercel and Netlify deployment sections and `netlify.toml` target the separate Next.js prototype; they do not deploy the active Express app. Neither app should be treated as production-ready without verifying its own deployment and configuration.
+`npm run dev` starts the Express app. The Vercel deployment below targets this active Express app; the Netlify section and `netlify.toml` target the separate Next.js prototype. Neither app should be treated as production-ready without verifying its own deployment and configuration.
 
 ## Production-readiness status
 
@@ -30,7 +30,7 @@ npm run dev
 npm run test:e2e
 ```
 
-To preview the distributor and retailer portals locally without email authentication, run `npm run dev:preview` and open `http://localhost:4000/login.html`. The preview is restricted to loopback requests, read-only, and unavailable in production.
+Sample-only public portal demos are available at `/preview/admin`, `/preview/distributor`, and `/preview/retailer` both locally and after Vercel deployment.
 
 `npm run typecheck` runs the TypeScript check. Keep `.env.local` private and never reuse a local secret in production.
 
@@ -46,25 +46,30 @@ Apply `database/migrations/0003_admin_billing_kyc.sql` to the production databas
 
 Catalogue imports accept CSV files with `medicine, composition, brand, pack, basePrice, stock` columns. Catalogue, enquiry, approval, and plan actions are still demo-only.
 
-## Deploying to Vercel
+## Deploying the Express app to Vercel
 
-This section is for the separate Next.js prototype; it is distinct from the Express HTML app used by `npm run dev`.
+The Vercel configuration in `vercel.json` enables clean URLs and maps the public admin, distributor, and retailer preview routes to the sample-only demo. Vercel's `public/` directory serves the frontend directly; `api/[[...path]].mjs` exposes the Express API as a Node.js Function. The production portal APIs still require authenticated accounts. Public previews use fictional data and do not call production APIs.
 
-Use `npm run build` as the Vercel build command. No Clerk credentials are needed. Authentication secrets are read at runtime, so missing configuration will prevent authentication but will not block compilation.
+Import this repository into Vercel (or link the existing Vercel project) and use the repository root as the project root. Vercel can detect the Node.js project from `package.json`; use `npm run build` as the build command and leave the output directory unset. Do not select the separate Next.js prototype as the framework.
 
-In the Vercel project settings, add these environment variables for every deployment environment you use:
+Add these environment variables in Vercel Project Settings for each deployment environment. Use the actual production database and provider credentials; never copy `.env.local` or commit secrets.
 
-| Variable | Required | Notes |
+| Variable | Required for | Notes |
 | --- | --- | --- |
-| `DATABASE_URL` | Yes | Use the production PostgreSQL connection string. URL-encode reserved characters in credentials. |
-| `SESSION_SECRET` | Yes | Generate at least 32 random bytes; use a different secret per environment. |
-| `RESEND_API_KEY` | Yes | Used for email verification and password reset messages. |
-| `EMAIL_FROM` | Yes | A sender address verified with Resend. |
-| `UPSTASH_REDIS_REST_URL` | Yes | Shared production rate limiting for sign-in and email requests. |
-| `UPSTASH_REDIS_REST_TOKEN` | Yes | Keep private. |
-| `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY` | For the map | Restrict the browser key to your production site origin and the Maps JavaScript API. |
+| `DATABASE_URL` | API/database workflows | PostgreSQL connection string. Use a provider's serverless/pooler connection where appropriate and URL-encode reserved characters. |
+| `SUPABASE_URL` | Authentication | Supabase project URL. |
+| `SUPABASE_ANON_KEY` or `SUPABASE_PUBLISHABLE_KEY` | Authentication | Public project key; configure one. Never use a service-role key here. |
+| `PUBLIC_APP_URL` | Auth email redirects and payment callbacks | Set to the deployed HTTPS origin, with no trailing path or query string. Update Supabase's allowed redirect URLs to include `${PUBLIC_APP_URL}/login.html?verified=1`. |
+| `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` | Production rate limiting | Configure both to enable shared rate limits across serverless instances. |
+| `SUPABASE_SERVICE_ROLE_KEY` | Account deletion | Server-only; required only for the linked Auth user deletion workflow. |
+| `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET` | Private KYC file storage | Configure together. Keep the bucket private and use server-only credentials. |
+| `CASHFREE_APP_ID`, `CASHFREE_SECRET_KEY`, `CASHFREE_ENV` | Payments | Use sandbox credentials and `CASHFREE_ENV=sandbox` until the live integration is approved. |
+| `CASHFREE_WEBHOOK_SECRET` | Payment webhooks | Optional; if unset, webhook verification uses `CASHFREE_SECRET_KEY`. |
+| `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY` | Map | Restrict the browser key to the deployed site's allowed origin and the Maps JavaScript API. |
 
-Apply `database/migrations/0002_password_auth.sql` before enabling the Next.js prototype's password-auth flow. After changing environment variables, redeploy; existing deployments do not pick up changed values.
+Public `/preview/admin`, `/preview/distributor`, and `/preview/retailer` routes are available as sample-only demos.
+
+Review and apply the required SQL migrations to the production database before enabling registration or admin billing/KYC workflows. Never run migrations automatically during a Vercel build. After configuring environment variables, redeploy, then verify `/api/health`, sign-in, email verification, and the three public preview routes. A successful deployment does not by itself mean the app is production-ready; complete the security, privacy, and provider-readiness review above.
 
 ## Deploying to Netlify
 

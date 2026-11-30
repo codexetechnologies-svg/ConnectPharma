@@ -1,0 +1,49 @@
+{
+  "cleanUrls": true,
+  "redirects": [
+    {
+      "source": "/admin",
+      "destination": "/admin/dashboard.html",
+      "permanent": false
+    },
+    {
+      "source": "/admin/",
+      "destination": "/admin/dashboard.html",
+      "permanent": false
+    },
+    {
+      "source": "/supplier",
+      "destination": "/supplier/dashboard.html",
+      "permanent": false
+    },
+    {
+      "source": "/supplier/",
+      "destination": "/supplier/dashboard.html",
+      "permanent": false
+    },
+    {
+      "source": "/medical-shop",
+      "destination": "/medical-shop/dashboard.html",
+      "permanent": false
+    },
+    {
+      "source": "/medical-shop/",
+      "destination": "/medical-shop/dashboard.html",
+      "permanent": false
+    }
+  ],
+  "rewrites": [
+    {
+      "source": "/preview/admin",
+      "destination": "/demo.html?role=admin"
+    },
+    {
+      "source": "/preview/distributor",
+      "destination": "/demo.html?role=supplier"
+    },
+    {
+      "source": "/preview/retailer",
+      "destination": "/demo.html?role=medical_shop"
+    }
+  ]
+}

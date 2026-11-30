@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>Redirecting — Connect Pharma</title>
+  <link rel="stylesheet" href="/assets/app.css" />
+</head>
+<body>
+  <main class="auth-page">
+    <div class="auth-shell">
+      <section class="auth-panel">
+        <a class="brand auth-brand" href="/index.html" aria-label="The Connect Pharma home">
+          <img src="/assets/logo.png" alt="The Connect Pharma" />
+        </a>
+        <p class="notice info mt-5" id="redirect-status">Signing you in…</p>
+        <p class="notice error hidden mt-3" id="redirect-error" role="alert"></p>
+        <p class="auth-switch-prompt hidden mt-3" id="redirect-back-row"><a href="/auth.html">← Back to sign in</a></p>
+      </section>
+    </div>
+  </main>
+  <script src="/assets/auth-client.js"></script>
+  <script src="/assets/app.js"></script>
+  <script>
+    const ROLE_TO_ACCOUNT = { retailer: 'medical_shop', distributor: 'supplier', admin: 'admin' };
+    const ACCOUNT_TO_DASHBOARD = {
+      medical_shop: '/medical-shop/dashboard.html',
+      supplier: '/supplier/dashboard.html',
+      admin: '/admin/dashboard.html'
+    };
+
+    function fail(message) {
+      document.getElementById('redirect-status').classList.add('hidden');
+      const errorBox = document.getElementById('redirect-error');
+      errorBox.textContent = message;
+      errorBox.classList.remove('hidden');
+      document.getElementById('redirect-back-row').classList.remove('hidden');
+    }
+
+    (async () => {
+      const status = document.getElementById('redirect-status');
+      try {
+        // The HttpOnly session cookie authenticates this request; /api/me
+        // returns the fresh account row for post-auth routing.
+        const response = await window.authFetch('/api/me');
+        if (response.status === 401) {
+          location.replace('/auth.html');
+          return;
+        }
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(data.error || `Could not load your account (${response.status}).`);
+        const user = data.user || {};
+
+        if (user.role === 'admin') {
+          if (user.status !== 'approved') {
+            fail('Your admin account is not approved for access. Contact an administrator.');
+            return;
+          }
+          status.textContent = 'Opening the admin portal…';
+          location.replace(ACCOUNT_TO_DASHBOARD.admin);
+          return;
+        }
+
+        if (user.role && user.status === 'approved') {
+          status.textContent = 'Opening your portal…';
+          location.replace(ACCOUNT_TO_DASHBOARD[user.role] || '/dashboard.html');
+          return;
+        }
+
+        // New or pending account → onboarding with the chosen role pre-selected.
+        let selectedRole = null;
+        try { selectedRole = sessionStorage.getItem('cp_auth_role'); } catch { /* ignore */ }
+        const accountRole = ROLE_TO_ACCOUNT[selectedRole] || user.role || '';
+        status.textContent = 'Opening onboarding…';
+        location.replace(`/onboarding.html${accountRole ? `?role=${accountRole}` : ''}`);
+      } catch (error) {
+        fail(error instanceof Error ? error.message : 'Sign-in could not be completed.');
+      }
+    })();
+  </script>
+</body>
+</html>

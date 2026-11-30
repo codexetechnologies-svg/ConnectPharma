@@ -180,12 +180,6 @@ try {
   check('supplier sees enquiry', r.status === 200 && r.json?.some((e) => e.quantity === 25 && e.message?.includes('E2E enquiry')),
     JSON.stringify(r.json).slice(0, 240));
 
-  // Preview-role write protection still holds (only when LOCAL_ROLE_PREVIEW=true).
-  const preview = await api('/api/auth/preview', { method: 'POST', body: { role: 'supplier' } });
-  if (preview.status === 200) {
-    r = await api('/api/supplier/catalogue', { method: 'POST', cookie: preview.jar, body: MEDICINE });
-    check('preview role cannot write', r.status === 403, `status ${r.status}`);
-  }
 } catch (error) {
   check('script completed', false, error.message);
 } finally {

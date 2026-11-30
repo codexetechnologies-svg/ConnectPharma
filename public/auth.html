@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>Sign in — Connect Pharma</title>
+  <link rel="stylesheet" href="/assets/app.css" />
+  <style>
+    .auth-gate { max-width: 34rem; margin: 0 auto; }
+    .auth-mode-toggle { display: flex; gap: .5rem; margin-bottom: 1.25rem; }
+    .auth-mode-toggle button {
+      flex: 1; min-height: 2.75rem; border: 1px solid #cbd5e1; border-radius: .75rem;
+      background: #fff; color: #334155; font: inherit; font-weight: 700; cursor: pointer;
+    }
+    .auth-mode-toggle button[aria-pressed="true"] { background: #0D9488; border-color: #0D9488; color: #fff; }
+    .role-grid { display: grid; gap: .875rem; }
+    .role-card {
+      display: block; width: 100%; text-align: left; padding: 1.125rem 1.25rem;
+      border: 1px solid #e2e8f0; border-radius: 1rem; background: #fff; cursor: pointer;
+      font: inherit; color: #0B1324; transition: border-color .15s ease, box-shadow .15s ease, transform .15s ease;
+    }
+    .role-card:hover, .role-card:focus-visible {
+      border-color: #0D9488; box-shadow: 0 0 0 3px rgba(13, 148, 136, .15); transform: translateY(-1px);
+      outline: none;
+    }
+    .role-card[hidden] { display: none; }
+    .role-card-title { display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
+    .role-card-title strong { font-size: 1.0625rem; }
+    .role-card-sub { display: block; margin-top: .375rem; color: #475569; font-size: .875rem; }
+    .role-badge {
+      flex-shrink: 0; padding: .25rem .625rem; border-radius: 999px;
+      background: #f0fdfa; color: #0f766e; border: 1px solid #99f6e4;
+      font-size: .6875rem; font-weight: 700; letter-spacing: .02em; white-space: nowrap;
+    }
+    .role-badge.admin { background: #fef2f2; color: #b91c1c; border-color: #fecaca; }
+    .auth-context-bar {
+      display: flex; align-items: center; justify-content: space-between; gap: .75rem;
+      padding: .75rem 1rem; margin-bottom: 1rem; border: 1px solid #ccfbf1;
+      border-radius: .75rem; background: #f0fdfa; color: #0B1324; font-size: .875rem; font-weight: 600;
+    }
+    .change-role-btn {
+      border: none; background: none; color: #0D9488; font: inherit; font-weight: 700;
+      cursor: pointer; padding: 0; text-decoration: underline;
+    }
+    .auth-gate-step[hidden] { display: none; }
+    .gate-error { margin-top: 1rem; }
+  </style>
+</head>
+<body>
+  <main class="auth-page">
+    <div class="auth-shell">
+      <section class="auth-panel auth-gate" aria-labelledby="auth-title">
+        <a class="brand auth-brand" href="/index.html" aria-label="The Connect Pharma home">
+          <img src="/assets/logo.png" alt="The Connect Pharma" />
+        </a>
+        <p class="auth-eyebrow">For your business</p>
+        <h1 id="auth-title">Welcome to Connect Pharma</h1>
+        <p class="auth-description" id="auth-description">Choose how you access the platform, then continue with your secure sign-in.</p>
+
+        <p class="notice info auth-compliance-badge">TN Drugs Control Licence-Verified Access</p>
+
+        <!-- Step 1: mode toggle + role selection -->
+        <div class="auth-gate-step mt-5" id="step-role">
+          <div class="auth-mode-toggle" role="group" aria-label="Choose sign in or create account">
+            <button type="button" id="mode-signin" aria-pressed="true">Sign In</button>
+            <button type="button" id="mode-signup" aria-pressed="false">Create Account</button>
+          </div>
+          <div class="role-grid" id="role-grid">
+            <button type="button" class="role-card" data-role="retailer">
+              <span class="role-card-title">
+                <strong>Retail Pharmacy / Hospital</strong>
+                <span class="role-badge">Requires Form 20 / 21 Drug Licence</span>
+              </span>
+              <span class="role-card-sub">Source ethical, generic &amp; surgical stock across TN</span>
+            </button>
+            <button type="button" class="role-card" data-role="distributor">
+              <span class="role-card-title">
+                <strong>Wholesale Distributor / Stockist</strong>
+                <span class="role-badge">Requires Form 20B / 21B Drug Licence</span>
+              </span>
+              <span class="role-card-sub">List inventory &amp; receive verified B2B indents</span>
+            </button>
+            <button type="button" class="role-card" data-role="admin">
+              <span class="role-card-title">
+                <strong>Platform Admin</strong>
+                <span class="role-badge admin">Authorized Personnel Only</span>
+              </span>
+              <span class="role-card-sub">Licence verification, catalogue &amp; order oversight</span>
+            </button>
+          </div>
+          <p class="notice error hidden gate-error" id="gate-error" role="alert"></p>
+        </div>
+
+        <!-- Step 2: credentials form -->
+        <div class="auth-gate-step mt-5" id="step-form" hidden>
+          <div class="auth-context-bar">
+            <span id="form-context-label">Portal</span>
+            <button type="button" class="change-role-btn" id="change-role">← Change Role</button>
+          </div>
+          <form id="auth-form" class="auth-form" novalidate>
+            <label for="auth-name" id="name-field-wrap" hidden>Your name
+              <input id="auth-name" name="fullName" type="text" autocomplete="name" minlength="2" maxlength="120" />
+            </label>
+            <label for="auth-email">Email
+              <input id="auth-email" name="email" type="email" autocomplete="email" required maxlength="320" />
+            </label>
+            <label for="auth-password">Password
+              <input id="auth-password" name="password" type="password" autocomplete="current-password" required minlength="8" maxlength="72" />
+            </label>
+            <p class="notice error hidden" id="form-error" role="alert"></p>
+            <button class="btn btn-primary" type="submit" id="submit-button">Continue</button>
+          </form>
+        </div>
+
+        <p class="notice hidden" id="auth-notice" role="status" aria-live="polite"></p>
+        <a class="auth-home-link" href="/index.html">Back to home</a>
+      </section>
+
+      <aside class="auth-feature-panel" aria-labelledby="auth-feature-title">
+        <div class="auth-feature-content">
+          <p class="auth-feature-eyebrow">Connect Pharma</p>
+          <h2 id="auth-feature-title">A better way to connect your pharmacy business.</h2>
+          <p class="auth-feature-description">Find products, compare suppliers, and keep your sourcing conversations together.</p>
+          <div class="auth-feature-grid">
+            <article class="auth-feature-card">
+              <span class="auth-feature-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none"><circle cx="10.8" cy="10.8" r="6.8" stroke="currentColor" stroke-width="1.8" /><path d="m16 16 4.5 4.5M8 10.8h5.6M10.8 8v5.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /></svg>
+              </span>
+              <h3>Compare clearly</h3>
+              <p>Review medicine details and supplier offers in one place.</p>
+            </article>
+            <article class="auth-feature-card">
+              <span class="auth-feature-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none"><path d="M4 20V8l8-4 8 4v12M8 20v-6h8v6M8 9h.01M16 9h.01" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
+              </span>
+              <h3>Find suppliers</h3>
+              <p>Explore supplier locations, stock, and delivery coverage.</p>
+            </article>
+            <article class="auth-feature-card">
+              <span class="auth-feature-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none"><path d="M4 5h16v11H8l-4 3V5Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" /><path d="M8 9h8M8 12h5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /></svg>
+              </span>
+              <h3>Stay connected</h3>
+              <p>Keep business enquiries and supplier responses together.</p>
+            </article>
+          </div>
+          <p class="auth-feature-footnote">Submit your business credentials for review before portal access is enabled.</p>
+        </div>
+      </aside>
+    </div>
+  </main>
+  <script src="/assets/auth-client.js"></script>
+  <script src="/assets/app.js"></script>
+  <script>
+    const ROLE_LABELS = {
+      retailer: 'Retail Pharmacy Portal',
+      distributor: 'Wholesale Distributor Portal',
+      admin: 'Platform Admin Portal'
+    };
+    const ROLE_TO_ACCOUNT = { retailer: 'medical_shop', distributor: 'supplier', admin: 'admin' };
+
+    const query = new URLSearchParams(location.search);
+    let mode = query.get('mode') === 'signup' ? 'signup' : 'signin';
+    let selectedRole = null;
+
+    const stepRole = document.getElementById('step-role');
+    const stepForm = document.getElementById('step-form');
+    const form = document.getElementById('auth-form');
+    const formError = document.getElementById('form-error');
+    const contextLabel = document.getElementById('form-context-label');
+    const nameFieldWrap = document.getElementById('name-field-wrap');
+    const submitButton = document.getElementById('submit-button');
+    const modeSigninBtn = document.getElementById('mode-signin');
+    const modeSignupBtn = document.getElementById('mode-signup');
+    const adminCard = document.querySelector('.role-card[data-role="admin"]');
+    const titleEl = document.getElementById('auth-title');
+    const descEl = document.getElementById('auth-description');
+
+    function setMode(next) {
+      mode = next === 'signup' ? 'signup' : 'signin';
+      modeSigninBtn.setAttribute('aria-pressed', String(mode === 'signin'));
+      modeSignupBtn.setAttribute('aria-pressed', String(mode === 'signup'));
+      titleEl.textContent = mode === 'signup' ? 'Create your account' : 'Welcome to Connect Pharma';
+      descEl.textContent = mode === 'signup'
+        ? 'Choose your business type, then create your account to submit credentials for review.'
+        : 'Choose your portal, then sign in with your approved Connect Pharma account.';
+      document.title = `${mode === 'signup' ? 'Create account' : 'Sign in'} — Connect Pharma`;
+      // Platform Admin is sign-in only; public sign-up is limited to business roles.
+      adminCard.hidden = mode === 'signup';
+      if (selectedRole === 'admin' && mode === 'signup') resetToRoleStep();
+      syncFormFields();
+    }
+
+    function syncFormFields() {
+      const isSignup = mode === 'signup';
+      nameFieldWrap.hidden = !isSignup;
+      form.elements.fullName.required = isSignup;
+      form.elements.password.autocomplete = isSignup ? 'new-password' : 'current-password';
+      submitButton.textContent = isSignup ? 'Create account' : 'Sign in';
+    }
+
+    modeSigninBtn.addEventListener('click', () => setMode('signin'));
+    modeSignupBtn.addEventListener('click', () => setMode('signup'));
+
+    function showFormError(message) {
+      formError.textContent = message;
+      formError.classList.remove('hidden');
+    }
+
+    function resetToRoleStep() {
+      selectedRole = null;
+      stepForm.hidden = true;
+      stepRole.hidden = false;
+      formError.classList.add('hidden');
+      form.reset();
+    }
+
+    document.getElementById('change-role').addEventListener('click', resetToRoleStep);
+
+    document.querySelectorAll('.role-card').forEach((card) => {
+      card.addEventListener('click', () => {
+        const role = card.dataset.role;
+        selectedRole = role;
+        try { sessionStorage.setItem('cp_auth_role', role); } catch { /* ignore */ }
+        contextLabel.textContent = `${ROLE_LABELS[role]} — ${mode === 'signup' ? 'Create Account' : 'Sign In'}`;
+        stepRole.hidden = true;
+        stepForm.hidden = false;
+        formError.classList.add('hidden');
+        syncFormFields();
+        const firstInput = mode === 'signup' ? form.elements.fullName : form.elements.email;
+        firstInput?.focus();
+      });
+    });
+
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      formError.classList.add('hidden');
+      if (!selectedRole) {
+        showFormError('Choose a portal first.');
+        return;
+      }
+      const accountRole = ROLE_TO_ACCOUNT[selectedRole];
+      const payload = {
+        email: form.elements.email.value,
+        password: form.elements.password.value,
+        role: accountRole
+      };
+      if (mode === 'signup') {
+        payload.fullName = form.elements.fullName.value;
+      }
+      submitButton.disabled = true;
+      submitButton.textContent = mode === 'signup' ? 'Creating account…' : 'Signing in…';
+      try {
+        const endpoint = mode === 'signup' ? '/api/auth/signup' : '/api/auth/login';
+        const response = await window.authFetch(endpoint, {
+          method: 'POST',
+          body: JSON.stringify(payload)
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) {
+          showFormError(data.error || `Request failed (${response.status}).`);
+          return;
+        }
+        location.replace('/auth-redirect.html');
+      } catch {
+        showFormError('Could not reach the server. Check your connection and try again.');
+      } finally {
+        submitButton.disabled = false;
+        syncFormFields();
+      }
+    });
+
+    setMode(mode);
+  </script>
+</body>
+</html>
