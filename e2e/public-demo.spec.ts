@@ -1,5 +1,20 @@
 import { expect, test } from '@playwright/test';
 
+test('preview root acts as a role chooser while unknown roles show an error', async ({ page }) => {
+  await page.goto('/preview');
+
+  await expect(page.getByRole('navigation', { name: 'Choose a preview role' }).getByRole('link'))
+    .toHaveText(['Admin', 'Dealer', 'Retailer']);
+  await expect(page.getByRole('alert')).toBeHidden();
+
+  await page.getByRole('navigation', { name: 'Choose a preview role' })
+    .getByRole('link', { name: 'Admin' }).click();
+  await expect(page.getByRole('heading', { name: 'Platform overview' })).toBeVisible();
+
+  await page.goto('/preview.html?role=unknown');
+  await expect(page.getByRole('alert')).toBeVisible();
+});
+
 test('admin preview supports sample approval and KYC review without API access', async ({ page }) => {
   const apiRequests: string[] = [];
   page.on('request', (request) => {

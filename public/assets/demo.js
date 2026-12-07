@@ -74,12 +74,13 @@
     }
   };
 
-  const role = new URLSearchParams(location.search).get('role');
+  const searchParams = new URLSearchParams(location.search);
+  const role = searchParams.get('role');
   const demo = Object.prototype.hasOwnProperty.call(demos, role) ? demos[role] : null;
   const content = document.getElementById('demo-content');
   const error = document.getElementById('demo-error');
   if (!demo) {
-    error.hidden = false;
+    if (searchParams.has('role')) error.hidden = false;
     return;
   }
 
