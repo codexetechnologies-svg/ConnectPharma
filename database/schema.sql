@@ -16,7 +16,7 @@ CREATE TABLE users (
   email VARCHAR(320) UNIQUE NOT NULL,
   password_hash VARCHAR(255),
   phone VARCHAR(20) UNIQUE,
-  full_name TEXT NOT NULL,
+  full_name TEXT,
   status account_status NOT NULL DEFAULT 'pending',
   session_version INTEGER NOT NULL DEFAULT 0,
   phone_verified BOOLEAN NOT NULL DEFAULT FALSE,

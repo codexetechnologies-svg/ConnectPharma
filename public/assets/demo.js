@@ -1,7 +1,7 @@
 (function () {
   const demos = {
     admin: {
-      eyebrow: 'Admin portal · Public demo',
+      eyebrow: 'Admin portal · Local Preview',
       title: 'Platform overview',
       description: 'Explore sample admin workflows. Decisions and account records are simulated in this browser only.',
       activityTitle: 'Sample platform activity',
@@ -27,7 +27,7 @@
       ]
     },
     supplier: {
-      eyebrow: 'Distributor portal · Public demo',
+      eyebrow: 'Dealer portal · Local Preview',
       title: 'Distributor dashboard',
       description: 'Explore the distributor journey: catalogue, retailer enquiries, account documents, and plans. All records are fictional.',
       activityTitle: 'Sample distributor activity',
@@ -50,7 +50,7 @@
       ]
     },
     medical_shop: {
-      eyebrow: 'Retailer portal · Public demo',
+      eyebrow: 'Retailer portal · Local Preview',
       title: 'Retailer dashboard',
       description: 'Explore the retailer journey: find medicine offers, compare distributors, send sample enquiries, and review account information.',
       activityTitle: 'Sample retailer activity',
@@ -65,7 +65,7 @@
         ['Supplier listings to compare', '12', 'Illustrative count'],
         ['Open enquiries', '3', 'Illustrative count'],
         ['Saved comparisons', '5', 'Illustrative count'],
-        ['Account status', 'Demo', 'No account connected']
+        ['Account status', 'Preview', 'No account connected']
       ],
       views: [
         ['overview', 'Overview'], ['search', 'Search & compare'], ['enquiries', 'My enquiries'],
@@ -131,7 +131,7 @@
       });
       if (typeof saved.plan === 'string') state.plan = saved.plan;
     } catch (error) {
-      console.warn('Could not restore this browser session’s sample demo state:', error);
+      console.warn('Could not restore this browser session’s local preview state:', error);
     }
   }
 
@@ -146,7 +146,7 @@
         plan: state.plan
       }));
     } catch (error) {
-      console.warn('Could not save this browser session’s sample demo state:', error);
+      console.warn('Could not save this browser session’s local preview state:', error);
     }
   }
 
@@ -172,7 +172,7 @@
       `<button class="btn btn-secondary justify-center" type="button" data-demo-view="${id}">Open ${label}</button>`
     ).join('');
     return `<div class="grid gap-6 lg:grid-cols-2">
-      ${panel('Start a sample workflow', `<p class="mb-5 text-sm leading-6 text-slate-600">Choose a portal task below. Actions update fictional demo state only and are not saved to the platform.</p><div class="grid gap-3 sm:grid-cols-2">${shortcuts}</div>`)}
+      ${panel('Start a sample workflow', `<p class="mb-5 text-sm leading-6 text-slate-600">Choose a portal task below. Actions update fictional preview state only and are not saved to the platform.</p><div class="grid gap-3 sm:grid-cols-2">${shortcuts}</div>`)}
       ${panel('Sample activity', `<ul class="cp-demo-list">${demo.activities.map((item) => `<li>${esc(item)}</li>`).join('')}</ul>`)}
     </div>`;
   }
@@ -190,7 +190,7 @@
     const pending = state.accounts.filter((account) => account.status === 'Pending');
     const body = pending.length
       ? `<div class="grid gap-4">${pending.map((account) => `<form class="card p-5" data-demo-form="admin-approval" data-id="${account.id}">
-          <p class="font-semibold text-slate-900">${esc(account.name)}</p><p class="text-sm text-slate-600">${esc(account.role)} · ${esc(account.city)} · Sample email verified</p>
+          <p class="font-semibold text-slate-900">${esc(account.name)}</p><p class="text-sm text-slate-600">${esc(account.role)} · ${esc(account.city)} · Pending sample review</p>
           <label class="field-label mt-4">Approval reason<input class="form-control" name="reason" required maxlength="200" value="Sample review completed" /></label>
           <button class="btn btn-success btn-sm mt-4" type="submit">Approve sample account</button>
         </form>`).join('')}</div>`
@@ -205,7 +205,7 @@
       ${document.status === 'Pending review' ? `<label class="field-label mt-4">Review reason<input class="form-control" name="reason" required value="Sample document review" /></label>
         <div class="mt-4 flex flex-wrap gap-2"><button class="btn btn-success btn-sm" name="decision" value="Approved" type="submit">Approve sample</button><button class="btn btn-secondary btn-sm" name="decision" value="Rejected" type="submit">Reject sample</button></div>` : ''}
     </form>`).join('');
-    return panel('KYC document review', `<div class="grid gap-4">${body}</div><p class="mt-4 text-xs text-slate-500">No identity documents or private files are shown in this demo.</p>`);
+    return panel('KYC document review', `<div class="grid gap-4">${body}</div><p class="mt-4 text-xs text-slate-500">No identity documents or private files are shown in this preview.</p>`);
   }
 
   function adminRevenue() {
@@ -250,13 +250,13 @@
         <label class="field-label">Draft a quote response<textarea class="form-control" name="response" required rows="3">Sample quote and delivery details</textarea></label>
         <button class="btn btn-primary btn-sm w-fit" type="submit">Send sample response</button></form>`}
     </article>`).join('');
-    return panel('Retailer enquiry pipeline', `<div class="grid gap-4">${rows}</div><p class="mt-4 text-xs text-slate-500">Replies are simulated and visible only in this demo session.</p>`);
+    return panel('Retailer enquiry pipeline', `<div class="grid gap-4">${rows}</div><p class="mt-4 text-xs text-slate-500">Replies are simulated and visible only in this local preview session.</p>`);
   }
 
   function accountView(roleLabel) {
     return `<div class="grid gap-6 sm:grid-cols-2">
       ${panel('Business profile', `<dl class="grid gap-3 text-sm"><div><dt class="text-slate-500">Account type</dt><dd class="font-semibold">${roleLabel}</dd></div><div><dt class="text-slate-500">Account status</dt><dd><span class="badge amber">Sample · review pending</span></dd></div><div><dt class="text-slate-500">Business location</dt><dd class="font-semibold">Tamil Nadu · Sample</dd></div></dl>`)}
-      ${panel('Verification documents', `<ul class="cp-demo-list"><li>Business drug licence · Sample status: Pending review</li><li>GST certificate · Sample status: Not submitted</li></ul><p class="mt-4 text-sm text-slate-600">Document upload is disabled in this public preview.</p>`)}
+      ${panel('Verification documents', `<ul class="cp-demo-list"><li>Business drug licence · Sample status: Pending review</li><li>GST certificate · Sample status: Not submitted</li></ul><p class="mt-4 text-sm text-slate-600">Document upload is disabled in this local preview.</p>`)}
     </div>`;
   }
 
@@ -303,7 +303,7 @@
     if (!views[state.selectedView]) state.selectedView = 'overview';
     const selectedLabel = demo.views.find(([id]) => id === state.selectedView)[1];
     const pageTitle = state.selectedView === 'overview' ? demo.title : selectedLabel;
-    document.title = `${pageTitle} — ${demo.title} demo — Connect Pharma`;
+    document.title = `${pageTitle} — ${demo.title} · Local Preview — Connect Pharma`;
     document.getElementById('demo-title').textContent = pageTitle;
     const templates = {
       overview: overviewHtml,
@@ -345,7 +345,7 @@
   }
 
   function renderDemo() {
-    document.title = `${demo.title} demo — Connect Pharma`;
+    document.title = `${demo.title} · Local Preview — Connect Pharma`;
     document.getElementById('demo-eyebrow').textContent = demo.eyebrow;
     document.getElementById('demo-title').textContent = demo.title;
     document.getElementById('demo-description').textContent = demo.description;
@@ -375,7 +375,7 @@
       const account = state.accounts.find((item) => item.id === target.dataset.approveAccount);
       if (account) account.status = 'Approved';
       saveDemoState();
-      showFeedback('Sample account approved in this demo.');
+      showFeedback('Sample account approved in this local preview.');
       renderView();
     } else if (target.dataset.stockIndex !== undefined) {
       const item = state.catalogue[Number(target.dataset.stockIndex)];
@@ -415,7 +415,7 @@
         price: Number(values.get('price')),
         stock: 'In stock'
       });
-      showFeedback('Sample catalogue listing added in this demo.');
+      showFeedback('Sample catalogue listing added in this local preview.');
     } else if (formType === 'supplier-reply') {
       const enquiry = state.supplierEnquiries.find((item) => item.id === form.dataset.id);
       if (enquiry) {

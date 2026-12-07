@@ -5,15 +5,182 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="robots" content="noindex, nofollow" />
   <title>Sign in — Connect Pharma</title>
-  <link rel="stylesheet" href="/assets/app.css" />
+  <script>try{var t=localStorage.getItem('cp_theme');document.documentElement.setAttribute('data-theme',t==='dark'?'dark':'light');}catch(e){document.documentElement.setAttribute('data-theme','light');}</script>
+  <link rel="stylesheet" href="/assets/app.css?v=20261205-6" />
   <style>
-    .auth-gate { max-width: 34rem; margin: 0 auto; }
-    .auth-mode-toggle { display: flex; gap: .5rem; margin-bottom: 1.25rem; }
-    .auth-mode-toggle button {
-      flex: 1; min-height: 2.75rem; border: 1px solid #cbd5e1; border-radius: .75rem;
-      background: #fff; color: #334155; font: inherit; font-weight: 700; cursor: pointer;
+    body { background: #fff; }
+    .auth-page { background: #fff; }
+    .auth-shell { grid-template-columns: minmax(32rem, .38fr) minmax(0, .62fr); }
+    .auth-feature-panel { display: grid; }
+    .auth-feature-panel {
+      background:
+        radial-gradient(ellipse at 100% 0%, rgba(167,243,208,.28), transparent 25rem),
+        radial-gradient(ellipse at 0% 100%, rgba(110,231,183,.35), transparent 28rem),
+        linear-gradient(135deg, #20c98a 0%, #12b87a 55%, #10ad74 100%);
     }
-    .auth-mode-toggle button[aria-pressed="true"] { background: #0D9488; border-color: #0D9488; color: #fff; }
+    .auth-feature-content { max-width: 58rem; padding: 1rem 1.5rem 0; }
+    .auth-feature-eyebrow { display: none; }
+    .auth-feature-panel h2 {
+      max-width: 17rem;
+      margin: 0 0 1.5rem;
+      color: #fff;
+      font-size: clamp(2rem, 3vw, 2.55rem);
+      line-height: 1.08;
+    }
+    .auth-feature-description { display: none; }
+    .auth-feature-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1.25rem; margin-top: 0; }
+    .auth-feature-card {
+      min-height: 19rem;
+      padding: 1.35rem 1.1rem;
+      border: 0;
+      border-radius: .75rem;
+      background: #fff;
+      color: #0f172a;
+    }
+    .auth-feature-icon {
+      width: 3.5rem;
+      height: 3.5rem;
+      margin-bottom: 1rem;
+      border-radius: 50%;
+      background: #ecfdf5;
+    }
+    .auth-feature-icon svg { width: 1.55rem; height: 1.55rem; }
+    .auth-feature-card h3 { color: #111827; font-size: 1.15rem; }
+    .auth-feature-card p { color: #475569; font-size: .95rem; line-height: 1.55; }
+    .auth-feature-footnote { display: none; }
+    .auth-gate {
+      max-width: 36.75rem;
+      min-height: 100vh;
+      padding: clamp(3rem, 8vh, 5.25rem) 1.5rem 2.5rem;
+    }
+    .auth-brand { margin-bottom: 2.25rem; }
+    .auth-brand img {
+      width: 20.5rem;
+      height: 5.25rem;
+      object-fit: contain;
+      object-position: left center;
+    }
+    .auth-eyebrow {
+      color: #0f3f67;
+      margin: 0 0 .875rem;
+      font-size: 1.35rem;
+      font-weight: 500;
+      letter-spacing: 0;
+      text-transform: none;
+    }
+    .auth-gate h1 {
+      margin: 5.25rem 0 1.75rem;
+      color: #111827;
+      font-size: clamp(1.65rem, 4vw, 2.05rem);
+      letter-spacing: -.02em;
+    }
+    .auth-description { display: none; }
+    .auth-compliance-badge { display: none; }
+    #step-role { margin-top: 0; }
+    .role-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      align-items: start;
+      gap: 1.75rem;
+      margin-bottom: 2.25rem;
+    }
+    .role-card {
+      position: relative;
+      min-height: 5.75rem;
+      padding: 0;
+      border: 0;
+      border-radius: 0;
+      background: transparent;
+      color: #475569;
+    }
+    .role-card:hover, .role-card:focus-visible {
+      border: 0;
+      box-shadow: none;
+      transform: none;
+    }
+    .role-card-title { justify-content: flex-start; }
+    .role-card-title::before {
+      display: grid;
+      width: 1.85rem;
+      height: 1.85rem;
+      flex: 0 0 auto;
+      place-items: center;
+      border-radius: 50%;
+      background: #aeb6c2;
+      color: #fff;
+      content: "";
+    }
+    .role-card.is-selected .role-card-title::before {
+      content: "✓";
+      background: #9ea7b5;
+      font-size: 1.15rem;
+      font-weight: 900;
+    }
+    .role-card-title strong {
+      max-width: 10rem;
+      color: #475569;
+      font-size: clamp(.9rem, 2.5vw, 1.05rem);
+      line-height: 1.22;
+    }
+    .role-card-sub, .role-badge { display: none; }
+    .role-card[data-role="distributor"] {
+      grid-template-columns: 1fr;
+    }
+    .role-card[data-role="distributor"] .role-card-sub {
+      display: block;
+      margin: .75rem 0 0 0;
+      color: #334155;
+      font-size: .875rem;
+    }
+    .gate-consent {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr);
+      align-items: start;
+      gap: .55rem;
+      margin: 0 0 1.25rem;
+      color: #334155;
+      font-size: .8rem;
+      line-height: 1.55;
+    }
+    .gate-consent input {
+      width: 1.25rem;
+      height: 1.25rem;
+      margin: .12rem 0 0;
+      accent-color: #0d9488;
+    }
+    .gate-consent a { color: #334155; }
+    .gate-continue {
+      width: 100%;
+      min-height: 4.75rem;
+      margin: 0 0 1.25rem;
+      border: 0;
+      border-radius: .45rem;
+      background: #e8eaee;
+      color: #aeb4be;
+      font-size: 1.05rem;
+      font-weight: 800;
+      letter-spacing: .04em;
+    }
+    .gate-continue:not(:disabled) {
+      background: #0d9488;
+      color: #fff;
+    }
+    .gate-error { margin: 0 0 1rem; }
+    .auth-gate { max-width: 36.75rem; margin: 0 auto; }
+    @media (max-width: 900px) {
+      .auth-shell { grid-template-columns: minmax(0, 1fr); }
+      .auth-feature-panel { display: none; }
+    }
+    @media (max-width: 640px) {
+      .auth-gate { padding: 3rem 1.75rem 2.5rem; }
+      .auth-brand { margin-bottom: 2.25rem; }
+      .auth-brand img { width: 15.5rem; height: 4.25rem; }
+      .auth-eyebrow { font-size: 1.15rem; }
+      .auth-gate h1 { margin: 3.75rem 0 1.75rem; }
+      .role-grid { gap: 1.25rem; }
+      .auth-form .gate-continue { min-height: 4.25rem; }
+    }
+    .gate-consent[hidden],
+    #submit-button[hidden] { display: none; }
     .role-grid { display: grid; gap: .875rem; }
     .role-card {
       display: block; width: 100%; text-align: left; padding: 1.125rem 1.25rem;
@@ -39,77 +206,254 @@
       padding: .75rem 1rem; margin-bottom: 1rem; border: 1px solid #ccfbf1;
       border-radius: .75rem; background: #f0fdfa; color: #0B1324; font-size: .875rem; font-weight: 600;
     }
+    .role-grid {
+      align-items: stretch;
+      gap: 1.25rem;
+    }
+    .role-card {
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-start;
+      height: 10rem;
+      min-height: 10rem;
+      padding: 1rem 1.25rem;
+      box-sizing: border-box;
+    }
+    .role-card-title { justify-content: flex-start; }
+    .auth-form .gate-continue {
+      min-height: 4.75rem;
+      margin: .25rem 0 1.25rem;
+    }
     .change-role-btn {
       border: none; background: none; color: #0D9488; font: inherit; font-weight: 700;
       cursor: pointer; padding: 0; text-decoration: underline;
     }
     .auth-gate-step[hidden] { display: none; }
     .gate-error { margin-top: 1rem; }
+    .auth-shell {
+      grid-template-columns: minmax(28rem, 1fr) minmax(0, 2fr);
+      min-height: 100svh;
+    }
+    .auth-gate {
+      align-self: stretch;
+      max-width: none;
+      min-height: 100svh;
+      margin: 0;
+      padding: 1.25rem clamp(1.5rem, 3vw, 2.75rem);
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+    }
+    .auth-brand { margin: 0 0 .75rem; }
+    .auth-brand img { width: min(100%, 16rem); height: 4rem; }
+    .auth-gate h1 {
+      margin: .75rem 0 1rem;
+      font-size: clamp(1.5rem, 2.5vw, 2rem);
+    }
+    #step-role { margin-top: 0; }
+    .auth-form { gap: .5rem; }
+    .auth-form > label { gap: .25rem; }
+    .auth-form > label[hidden] { display: none; }
+    .auth-form input:not([type="checkbox"]):not([type="radio"]) {
+      min-height: 2.5rem;
+      padding: .5rem .75rem;
+    }
+    .role-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      align-items: start;
+      gap: .25rem .75rem;
+      margin: .25rem 0 .5rem;
+    }
+    .role-card {
+      height: auto;
+      min-height: 2.75rem;
+      padding: .25rem 0;
+      border: 0;
+      border-radius: 0;
+      background: transparent;
+    }
+    .role-card:hover, .role-card:focus-visible {
+      border: 0;
+      box-shadow: none;
+      transform: none;
+    }
+    .role-card:focus-visible .role-card-title { outline: 2px solid #0d9488; outline-offset: 3px; }
+    .role-card[data-role="admin"] { grid-column: 1 / -1; }
+    .role-card-title { gap: .5rem; }
+    .role-card-title strong { font-size: .95rem; }
+    .role-card-sub { display: none; }
+    .role-card[data-role="distributor"] .role-card-sub {
+      display: block;
+      margin: .25rem 0 0 2.35rem;
+      font-size: .75rem;
+      line-height: 1.35;
+    }
+    .gate-consent {
+      gap: .4rem;
+      margin: 0 0 .5rem;
+      font-size: .75rem;
+    }
+    .gate-continue, .auth-form .gate-continue {
+      min-height: 3rem;
+      margin: .25rem 0 0;
+    }
+    .auth-home-link { display: none; }
+    .auth-feature-panel { padding: 2rem clamp(1.25rem, 2.45vw, 2.75rem); }
+    .auth-feature-content { padding: 0; }
+    .auth-feature-panel h2 {
+      max-width: 22rem;
+      margin: 0 0 1.25rem;
+      font-size: clamp(1.75rem, 2.4vw, 2.25rem);
+      line-height: 1.1;
+    }
+    .auth-feature-grid {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 2rem;
+      margin-top: 0;
+    }
+    .auth-feature-card { min-height: 19rem; padding: 1.25rem; }
+    .auth-feature-icon { width: 3.5rem; height: 3.5rem; margin-bottom: 1rem; }
+    .auth-feature-card h3 { font-size: 1.125rem; }
+    .auth-feature-card p { font-size: 1rem; line-height: 1.45; }
+    @media (min-width: 1201px) {
+      .auth-feature-content { transform: translateY(1.5rem); }
+    }
+    @media (min-width: 901px) and (max-width: 1200px) {
+      .auth-shell { grid-template-columns: minmax(25rem, .9fr) minmax(0, 1.1fr); }
+      .auth-feature-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .auth-feature-card { min-height: 8.5rem; }
+    }
+    @media (max-width: 900px) {
+      .auth-shell { grid-template-columns: minmax(0, 1fr); }
+      .auth-gate { min-height: 100svh; }
+    }
+    @media (max-width: 640px) {
+      .auth-gate { padding: 1.25rem 1rem; }
+      .auth-brand img { width: min(100%, 14rem); height: 3.5rem; }
+      .auth-gate h1 { margin: .5rem 0 .75rem; }
+      .role-grid { gap: .25rem .5rem; }
+      .role-card-title strong { font-size: .875rem; }
+    }
+    @media (max-height: 800px) {
+      .auth-gate { padding-top: .75rem; padding-bottom: .75rem; }
+      .auth-brand img { height: 3.5rem; }
+      .auth-brand { margin-bottom: .5rem; }
+      .auth-gate h1 { margin: .5rem 0 .75rem; }
+      .auth-feature-panel { padding-top: 1.25rem; padding-bottom: 1.25rem; }
+    }
+    @media (max-height: 600px) {
+      .auth-gate { padding: .5rem clamp(1rem, 3vw, 2rem); }
+      .auth-brand { margin-bottom: .25rem; }
+      .auth-brand img { height: 2.5rem; }
+      .auth-gate h1 { margin: .25rem 0 .45rem; font-size: clamp(1.35rem, 2.4vw, 1.75rem); }
+      .auth-form { gap: .25rem; }
+      .auth-form > label { gap: .15rem; }
+      .auth-form input:not([type="checkbox"]):not([type="radio"]) {
+        min-height: 2.25rem;
+        padding: .35rem .65rem;
+      }
+      .role-grid { gap: .1rem .5rem; margin: .1rem 0 .25rem; }
+      .role-card { min-height: 2rem; padding: .1rem 0; }
+      .role-card-title::before { width: 1.55rem; height: 1.55rem; }
+      .role-card[data-role="distributor"] .role-card-sub {
+        margin-left: 2rem;
+        font-size: .6875rem;
+        line-height: 1.2;
+      }
+      .gate-consent { gap: .3rem; margin-bottom: .25rem; font-size: .6875rem; line-height: 1.3; }
+      .gate-consent input { width: 1rem; height: 1rem; }
+      .gate-continue, .auth-form .gate-continue { min-height: 2.5rem; }
+      .auth-feature-panel { padding: .75rem clamp(1rem, 2.45vw, 2rem); }
+      .auth-feature-content { transform: none; }
+      .auth-feature-panel h2 { margin-bottom: .75rem; font-size: 1.6rem; }
+      .auth-feature-card { min-height: 12rem; padding: .75rem; }
+      .auth-feature-icon { width: 2.5rem; height: 2.5rem; margin-bottom: .5rem; }
+      .auth-feature-card h3 { font-size: .95rem; }
+      .auth-feature-card p { font-size: .8rem; line-height: 1.3; }
+    }
+    .role-grid { align-items: stretch; }
+    html[data-theme="dark"] body,
+    html[data-theme="dark"] .auth-page { background: #070d16; }
+    html[data-theme="dark"] .auth-gate h1 { color: #f8fafc; }
+    html[data-theme="dark"] .auth-form > label,
+    html[data-theme="dark"] .gate-consent { color: #e2e8f0; }
+    html[data-theme="dark"] .gate-consent a { color: #5eead4; }
+    html[data-theme="dark"] .role-card {
+      padding: .5rem .625rem;
+      border: 1px solid rgba(255,255,255,.14);
+      border-radius: .75rem;
+      background: #111c2c;
+      color: #f8fafc;
+    }
+    html[data-theme="dark"] .role-card:hover,
+    html[data-theme="dark"] .role-card:focus-visible {
+      border-color: #14b8a6;
+      box-shadow: 0 0 0 2px rgba(20,184,166,.18);
+    }
+    html[data-theme="dark"] .role-card-title strong { color: #f8fafc; }
+    html[data-theme="dark"] .role-card-title::before { background: #334155; }
+    html[data-theme="dark"] .role-card.is-selected .role-card-title::before {
+      background: #0d9488;
+      color: #fff;
+    }
+    html[data-theme="dark"] .role-card[data-role="distributor"] .role-card-sub {
+      color: #cbd5e1;
+    }
+    html[data-theme="dark"] .auth-feature-card p { color: #cbd5e1; }
   </style>
 </head>
 <body>
+  <header id="site-header" class="site-header"></header>
   <main class="auth-page">
     <div class="auth-shell">
       <section class="auth-panel auth-gate" aria-labelledby="auth-title">
         <a class="brand auth-brand" href="/index.html" aria-label="The Connect Pharma home">
           <img src="/assets/logo.png" alt="The Connect Pharma" />
         </a>
-        <p class="auth-eyebrow">For your business</p>
-        <h1 id="auth-title">Welcome to Connect Pharma</h1>
+        <p class="auth-eyebrow">For Your Business</p>
+        <h1 id="auth-title">Login or Sign Up</h1>
         <p class="auth-description" id="auth-description">Choose how you access the platform, then continue with your secure sign-in.</p>
 
         <p class="notice info auth-compliance-badge">TN Drugs Control Licence-Verified Access</p>
 
-        <!-- Step 1: mode toggle + role selection -->
+        <!-- Sign-in and account creation stay on the same screen. -->
         <div class="auth-gate-step mt-5" id="step-role">
-          <div class="auth-mode-toggle" role="group" aria-label="Choose sign in or create account">
-            <button type="button" id="mode-signin" aria-pressed="true">Sign In</button>
-            <button type="button" id="mode-signup" aria-pressed="false">Create Account</button>
-          </div>
-          <div class="role-grid" id="role-grid">
-            <button type="button" class="role-card" data-role="retailer">
-              <span class="role-card-title">
-                <strong>Retail Pharmacy / Hospital</strong>
-                <span class="role-badge">Requires Form 20 / 21 Drug Licence</span>
-              </span>
-              <span class="role-card-sub">Source ethical, generic &amp; surgical stock across TN</span>
-            </button>
-            <button type="button" class="role-card" data-role="distributor">
-              <span class="role-card-title">
-                <strong>Wholesale Distributor / Stockist</strong>
-                <span class="role-badge">Requires Form 20B / 21B Drug Licence</span>
-              </span>
-              <span class="role-card-sub">List inventory &amp; receive verified B2B indents</span>
-            </button>
-            <button type="button" class="role-card" data-role="admin">
-              <span class="role-card-title">
-                <strong>Platform Admin</strong>
-                <span class="role-badge admin">Authorized Personnel Only</span>
-              </span>
-              <span class="role-card-sub">Licence verification, catalogue &amp; order oversight</span>
-            </button>
-          </div>
-          <p class="notice error hidden gate-error" id="gate-error" role="alert"></p>
-        </div>
-
-        <!-- Step 2: credentials form -->
-        <div class="auth-gate-step mt-5" id="step-form" hidden>
-          <div class="auth-context-bar">
-            <span id="form-context-label">Portal</span>
-            <button type="button" class="change-role-btn" id="change-role">← Change Role</button>
-          </div>
           <form id="auth-form" class="auth-form" novalidate>
-            <label for="auth-name" id="name-field-wrap" hidden>Your name
-              <input id="auth-name" name="fullName" type="text" autocomplete="name" minlength="2" maxlength="120" />
-            </label>
             <label for="auth-email">Email
-              <input id="auth-email" name="email" type="email" autocomplete="email" required maxlength="320" />
+              <input id="auth-email" name="email" type="email" autocomplete="username" placeholder="Enter Email or Mobile Number" required maxlength="320" />
             </label>
-            <label for="auth-password">Password
+            <label for="auth-password" hidden>Password
               <input id="auth-password" name="password" type="password" autocomplete="current-password" required minlength="8" maxlength="72" />
             </label>
-            <p class="notice error hidden" id="form-error" role="alert"></p>
-            <button class="btn btn-primary" type="submit" id="submit-button">Continue</button>
+            <div class="role-grid" id="role-grid">
+              <button type="button" class="role-card" data-role="retailer" aria-pressed="false">
+                <span class="role-card-title">
+                  <strong>I'm a Retailer</strong>
+                  <span class="role-badge">Requires Form 20 / 21 Drug Licence</span>
+                </span>
+                <span class="role-card-sub">Retail pharmacy or hospital</span>
+              </button>
+              <button type="button" class="role-card" data-role="distributor" aria-pressed="false">
+                <span class="role-card-title">
+                  <strong>I'm a Distributor</strong>
+                  <span class="role-badge">Requires Form 20B / 21B Drug Licence</span>
+                </span>
+                <span class="role-card-sub"><span aria-hidden="true">ⓘ</span> Salesman &amp; Call center agents &amp; FOS agents can also login.</span>
+              </button>
+              <button type="button" class="role-card" data-role="admin" aria-pressed="false">
+                <span class="role-card-title">
+                  <strong>Platform Admin</strong>
+                  <span class="role-badge admin">Authorized Personnel Only</span>
+                </span>
+                <span class="role-card-sub">Licence verification, catalogue &amp; order oversight</span>
+              </button>
+            </div>
+            <button class="gate-continue" type="submit" id="submit-button" disabled>CONTINUE</button>
+            <label class="gate-consent" for="gate-consent">
+              <input id="gate-consent" type="checkbox" />
+              <span>By clicking this you agree to the <a href="/terms.html">Customer Terms and Conditions</a>, our <a href="/privacy-policy.html">Privacy Policy</a> and <a href="/terms.html">Terms of Use</a></span>
+            </label>
+            <p class="notice error hidden gate-error" id="gate-error" role="alert"></p>
           </form>
         </div>
 
@@ -120,29 +464,36 @@
       <aside class="auth-feature-panel" aria-labelledby="auth-feature-title">
         <div class="auth-feature-content">
           <p class="auth-feature-eyebrow">Connect Pharma</p>
-          <h2 id="auth-feature-title">A better way to connect your pharmacy business.</h2>
+          <h2 id="auth-feature-title">Welcome to<br />Connect Pharma</h2>
           <p class="auth-feature-description">Find products, compare suppliers, and keep your sourcing conversations together.</p>
           <div class="auth-feature-grid">
             <article class="auth-feature-card">
               <span class="auth-feature-icon" aria-hidden="true">
                 <svg viewBox="0 0 24 24" fill="none"><circle cx="10.8" cy="10.8" r="6.8" stroke="currentColor" stroke-width="1.8" /><path d="m16 16 4.5 4.5M8 10.8h5.6M10.8 8v5.6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /></svg>
               </span>
-              <h3>Compare clearly</h3>
-              <p>Review medicine details and supplier offers in one place.</p>
+              <h3>Place Order</h3>
+              <p>Find distributors in your city and place orders with them.</p>
             </article>
             <article class="auth-feature-card">
               <span class="auth-feature-icon" aria-hidden="true">
-                <svg viewBox="0 0 24 24" fill="none"><path d="M4 20V8l8-4 8 4v12M8 20v-6h8v6M8 9h.01M16 9h.01" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
+                <svg viewBox="0 0 24 24" fill="none"><path d="M12.5 3.5c3 3.2 4.5 5.7 4.5 8.5a5 5 0 0 1-10 0c0-2.1 1.2-4.2 3.5-6.4.2 2.3 1 3.6 2 4.6 1-1.7 1-4.7 0-6.7Z" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
               </span>
-              <h3>Find suppliers</h3>
-              <p>Explore supplier locations, stock, and delivery coverage.</p>
+              <h3>Hot Deals</h3>
+              <p>Enjoy special discounts through Hot Deals and Flash Sales.</p>
             </article>
             <article class="auth-feature-card">
               <span class="auth-feature-icon" aria-hidden="true">
-                <svg viewBox="0 0 24 24" fill="none"><path d="M4 5h16v11H8l-4 3V5Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" /><path d="M8 9h8M8 12h5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /></svg>
+                <svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="8" stroke="currentColor" stroke-width="1.8" /><path d="M9 9.5h5.5c1.2 0 1.9.7 1.9 1.7 0 1.3-1 2-2.4 2H10l-.8 3M13 7.5v9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
               </span>
-              <h3>Stay connected</h3>
-              <p>Keep business enquiries and supplier responses together.</p>
+              <h3>Secure Payments</h3>
+              <p>Track outstanding invoices and make payments to distributors.</p>
+            </article>
+            <article class="auth-feature-card">
+              <span class="auth-feature-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="8" stroke="currentColor" stroke-width="1.8" /><circle cx="12" cy="12" r="4" stroke="currentColor" stroke-width="1.8" /><path d="M12 8v8M10 10h4M10 14h4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" /></svg>
+              </span>
+              <h3>Business Credit</h3>
+              <p>Get connected to partners and access credit facility at special rates.</p>
             </article>
           </div>
           <p class="auth-feature-footnote">Submit your business credentials for review before portal access is enabled.</p>
@@ -150,86 +501,87 @@
       </aside>
     </div>
   </main>
-  <script src="/assets/auth-client.js"></script>
-  <script src="/assets/app.js"></script>
+  <script src="/assets/auth-client.js?v=20261205"></script>
+  <script src="/assets/app.js?v=20261205-5"></script>
   <script>
-    const ROLE_LABELS = {
-      retailer: 'Retail Pharmacy Portal',
-      distributor: 'Wholesale Distributor Portal',
-      admin: 'Platform Admin Portal'
-    };
     const ROLE_TO_ACCOUNT = { retailer: 'medical_shop', distributor: 'supplier', admin: 'admin' };
 
     const query = new URLSearchParams(location.search);
     let mode = query.get('mode') === 'signup' ? 'signup' : 'signin';
     let selectedRole = null;
 
-    const stepRole = document.getElementById('step-role');
-    const stepForm = document.getElementById('step-form');
     const form = document.getElementById('auth-form');
-    const formError = document.getElementById('form-error');
-    const contextLabel = document.getElementById('form-context-label');
-    const nameFieldWrap = document.getElementById('name-field-wrap');
+    const formError = document.getElementById('gate-error');
     const submitButton = document.getElementById('submit-button');
-    const modeSigninBtn = document.getElementById('mode-signin');
-    const modeSignupBtn = document.getElementById('mode-signup');
+    const gateConsent = document.getElementById('gate-consent');
+    const passwordField = form.elements.password.closest('label');
     const adminCard = document.querySelector('.role-card[data-role="admin"]');
     const titleEl = document.getElementById('auth-title');
     const descEl = document.getElementById('auth-description');
 
+    function setCredentialFieldsVisible(visible, scrollToFields = false) {
+      const wasHidden = passwordField.hidden;
+      passwordField.hidden = !visible;
+      if (visible && scrollToFields && wasHidden) {
+        const behavior = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+        passwordField.scrollIntoView({ behavior, block: 'start' });
+      }
+    }
+
     function setMode(next) {
       mode = next === 'signup' ? 'signup' : 'signin';
-      modeSigninBtn.setAttribute('aria-pressed', String(mode === 'signin'));
-      modeSignupBtn.setAttribute('aria-pressed', String(mode === 'signup'));
-      titleEl.textContent = mode === 'signup' ? 'Create your account' : 'Welcome to Connect Pharma';
+      titleEl.textContent = mode === 'signup' ? 'Create Account' : 'Sign In';
       descEl.textContent = mode === 'signup'
         ? 'Choose your business type, then create your account to submit credentials for review.'
         : 'Choose your portal, then sign in with your approved Connect Pharma account.';
       document.title = `${mode === 'signup' ? 'Create account' : 'Sign in'} — Connect Pharma`;
       // Platform Admin is sign-in only; public sign-up is limited to business roles.
       adminCard.hidden = mode === 'signup';
-      if (selectedRole === 'admin' && mode === 'signup') resetToRoleStep();
+      if (selectedRole === 'admin' && mode === 'signup') {
+        selectedRole = null;
+        adminCard.classList.remove('is-selected');
+        adminCard.setAttribute('aria-pressed', 'false');
+        setCredentialFieldsVisible(false);
+      }
       syncFormFields();
     }
 
     function syncFormFields() {
       const isSignup = mode === 'signup';
-      nameFieldWrap.hidden = !isSignup;
-      form.elements.fullName.required = isSignup;
       form.elements.password.autocomplete = isSignup ? 'new-password' : 'current-password';
-      submitButton.textContent = isSignup ? 'Create account' : 'Sign in';
+      submitButton.textContent = isSignup ? 'CREATE ACCOUNT' : 'CONTINUE';
+      syncSubmitButton();
     }
-
-    modeSigninBtn.addEventListener('click', () => setMode('signin'));
-    modeSignupBtn.addEventListener('click', () => setMode('signup'));
 
     function showFormError(message) {
       formError.textContent = message;
       formError.classList.remove('hidden');
     }
 
-    function resetToRoleStep() {
-      selectedRole = null;
-      stepForm.hidden = true;
-      stepRole.hidden = false;
-      formError.classList.add('hidden');
-      form.reset();
+    function syncSubmitButton() {
+      submitButton.disabled = !selectedRole
+        || !form.elements.email.value.trim()
+        || !form.elements.password.value
+        || !gateConsent.checked;
     }
 
-    document.getElementById('change-role').addEventListener('click', resetToRoleStep);
+    form.elements.email.addEventListener('input', syncSubmitButton);
+    form.elements.password.addEventListener('input', syncSubmitButton);
+    gateConsent.addEventListener('change', syncSubmitButton);
 
     document.querySelectorAll('.role-card').forEach((card) => {
       card.addEventListener('click', () => {
         const role = card.dataset.role;
         selectedRole = role;
+        document.querySelectorAll('.role-card').forEach((item) => {
+          const isSelected = item === card;
+          item.classList.toggle('is-selected', isSelected);
+          item.setAttribute('aria-pressed', String(isSelected));
+        });
+        setCredentialFieldsVisible(true, true);
         try { sessionStorage.setItem('cp_auth_role', role); } catch { /* ignore */ }
-        contextLabel.textContent = `${ROLE_LABELS[role]} — ${mode === 'signup' ? 'Create Account' : 'Sign In'}`;
-        stepRole.hidden = true;
-        stepForm.hidden = false;
         formError.classList.add('hidden');
-        syncFormFields();
-        const firstInput = mode === 'signup' ? form.elements.fullName : form.elements.email;
-        firstInput?.focus();
+        syncSubmitButton();
       });
     });
 
@@ -240,15 +592,28 @@
         showFormError('Choose a portal first.');
         return;
       }
+      if (!gateConsent.checked) {
+        showFormError('Please accept the terms to continue.');
+        return;
+      }
+      if (!form.elements.email.checkValidity()) {
+        showFormError('Enter a valid email address.');
+        form.elements.email.focus();
+        return;
+      }
+      if (!form.elements.password.checkValidity()) {
+        showFormError(form.elements.password.value
+          ? 'Password must be at least 8 characters.'
+          : 'Enter your password to continue.');
+        form.elements.password.focus();
+        return;
+      }
       const accountRole = ROLE_TO_ACCOUNT[selectedRole];
       const payload = {
-        email: form.elements.email.value,
+        email: form.elements.email.value.trim(),
         password: form.elements.password.value,
         role: accountRole
       };
-      if (mode === 'signup') {
-        payload.fullName = form.elements.fullName.value;
-      }
       submitButton.disabled = true;
       submitButton.textContent = mode === 'signup' ? 'Creating account…' : 'Signing in…';
       try {
@@ -266,7 +631,6 @@
       } catch {
         showFormError('Could not reach the server. Check your connection and try again.');
       } finally {
-        submitButton.disabled = false;
         syncFormFields();
       }
     });

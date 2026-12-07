@@ -34,6 +34,15 @@ test('validatePassword enforces the 8-72 character boundary', () => {
 });
 
 test('validateSignupInput normalizes email and rejects bad roles', () => {
+  const withoutName = validateSignupInput({
+    email: '  JANE@Example.COM ',
+    password: 'correct horse battery',
+    role: 'supplier'
+  });
+  assert.equal(withoutName.ok, true);
+  assert.equal(withoutName.fullName, null);
+  assert.equal(withoutName.email, 'jane@example.com');
+
   const ok = validateSignupInput({
     fullName: '  Jane   Doe ',
     email: '  JANE@Example.COM ',

@@ -1,12 +1,12 @@
 # Admin, billing, and KYC workflows
 
-The HTML app's admin APIs require an approved admin session. Apply
-`database/migrations/0003_admin_billing_kyc.sql` to the intended PostgreSQL
-database after taking a backup and before using the account, plan, payment, or
-KYC workflows. Migrations are not applied automatically. The migration stops
-with an error if existing KYC status values are not recognized; review and
-resolve those values before retrying. `/api/health` reports the missing schema
-objects without exposing credential values.
+The HTML app's admin APIs require an approved admin session. Run
+`npm run db:migrate` against the intended PostgreSQL database after taking a
+backup and before using the account, plan, payment, or KYC workflows. Migrations
+are not applied automatically. Migration 0003 stops with an error if existing
+KYC status values are not recognized; review and resolve those values before
+retrying. `/api/health` reports missing workflow schema without exposing
+credential values.
 
 ## Cashfree billing
 
@@ -39,15 +39,12 @@ KYC review notes and account/plan changes are recorded in the admin audit log.
 Documents are retained until account deletion. The admin account page provides
 a reasoned, confirmed deletion action. It suspends the account and invalidates
 its app sessions, snapshots its KYC object keys, removes those private R2
-objects, removes its linked Supabase Auth identity, then deletes the application
-account. Failed provider or database cleanup leaves the account suspended and
-the deletion job retryable; submit the same deletion action again after fixing
-the reported service. Do not delete accounts directly in SQL.
-
-Set `SUPABASE_SERVICE_ROLE_KEY` only in the server environment to enable
-Supabase Auth identity deletion. It is a privileged secret and must never be
-included in browser code or returned by health endpoints. Accounts with
-unrecognized or unresolvable Auth identities are not deleted.
+objects when storage is configured, then deletes the application account.
+Password credentials are stored on the application account; no external
+identity-provider cleanup is required. Failed storage or database cleanup leaves
+the account suspended and the deletion job retryable; submit the same deletion
+action again after fixing the reported service. Do not delete accounts directly
+in SQL.
 
 Settled payment rows are retained for reporting after account deletion, with
 their account foreign key set to null. The deletion audit record and reason are
@@ -56,12 +53,12 @@ and privacy owners before production use.
 
 ## Account and plan management
 
-New retailer and distributor sign-ups are activated automatically after email
-verification. The manual account approval action remains for existing pending
-accounts. Admin approvals, rejections, suspensions, reinstatements, and deletions
-require a reason recorded in the audit log. Admin accounts cannot be changed or
-deleted through these workflows. Plans are deactivated rather than deleted so
-existing subscriptions keep their plan reference.
+New retailer and distributor sign-ups remain pending until an administrator
+approves them. Email verification is not part of the active Express auth flow.
+Admin approvals, rejections, suspensions, reinstatements, and deletions require
+a reason recorded in the audit log. Admin accounts cannot be changed or deleted
+through these workflows. Plans are deactivated rather than deleted so existing
+subscriptions keep their plan reference.
 
 ## Remaining production controls
 

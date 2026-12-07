@@ -4,7 +4,7 @@ import { signInSupabaseUser, signupSupabaseUser } from './supabase-signup.mjs';
 
 const userId = 'c0e0a554-22cb-44bd-82e5-5a37bd33ce17';
 
-test('creates a Supabase user with a first-party email verification redirect', async () => {
+test('creates a Supabase user without requiring a name and uses a first-party verification redirect', async () => {
   let requestUrl;
   let requestOptions;
   const result = await signupSupabaseUser({
@@ -12,7 +12,6 @@ test('creates a Supabase user with a first-party email verification redirect', a
     apiKey: 'public-test-key',
     email: 'person@example.test',
     password: 'strong-test-password',
-    fullName: 'Test Person',
     phone: '+919876543210',
     redirectTo: 'https://connect.example.test/login.html?verified=1',
     fetchImpl: async (url, options) => {
@@ -35,7 +34,7 @@ test('creates a Supabase user with a first-party email verification redirect', a
   assert.deepEqual(JSON.parse(requestOptions.body), {
     email: 'person@example.test',
     password: 'strong-test-password',
-    data: { full_name: 'Test Person', phone: '+919876543210' }
+    data: { phone: '+919876543210' }
   });
 });
 
@@ -45,7 +44,6 @@ test('does not disclose whether a Supabase email already has an identity', async
     apiKey: 'public-test-key',
     email: 'person@example.test',
     password: 'strong-test-password',
-    fullName: 'Test Person',
     redirectTo: 'https://connect.example.test/login.html?verified=1',
     fetchImpl: async () => Response.json({
       user: { id: userId, email: 'person@example.test', identities: [] }
@@ -58,7 +56,6 @@ test('does not disclose whether a Supabase email already has an identity', async
     apiKey: 'public-test-key',
     email: 'person@example.test',
     password: 'strong-test-password',
-    fullName: 'Test Person',
     redirectTo: 'https://connect.example.test/login.html?verified=1',
     fetchImpl: async () => Response.json({
       code: 'user_already_exists',
@@ -129,7 +126,6 @@ test('rejects malformed Auth responses and provider errors without leaking respo
     apiKey: 'public-test-key',
     email: 'person@example.test',
     password: 'strong-test-password',
-    fullName: 'Test Person',
     redirectTo: 'https://connect.example.test/login.html?verified=1'
   };
 

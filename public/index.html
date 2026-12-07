@@ -4,28 +4,75 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>The Connect Pharma — Connecting Pharmaceutical Businesses</title>
-<link rel="stylesheet" href="/assets/app.css" />
+<script>
+  (function () {
+    var root = document.documentElement;
+    try {
+      root.setAttribute('data-theme', localStorage.getItem('cp_theme') || 'light');
+    } catch (error) {
+      root.setAttribute('data-theme', 'light');
+    }
+    try {
+      var cached = JSON.parse(sessionStorage.getItem('cp_nav_user_cache') || 'null');
+      var validRoles = ['admin', 'supplier', 'medical_shop'];
+      var role = cached && cached.authenticated === true ? cached.role : null;
+      if (validRoles.indexOf(role) === -1) role = sessionStorage.getItem('connect-pharma-role');
+      root.setAttribute('data-nav-auth', validRoles.indexOf(role) !== -1 ? 'authenticated' : 'anonymous');
+    } catch (error) {
+      root.setAttribute('data-nav-auth', 'anonymous');
+    }
+  }());
+</script>
+  <link rel="stylesheet" href="/assets/app.css?v=20261205-10" />
 </head>
 <body class="page-home">
-<div id="site-header"></div>
+<header id="site-header" class="site-header">
+  <div class="container bar">
+    <a class="brand" href="/index.html" aria-label="The Connect Pharma home">
+      <img src="/assets/logo.png" alt="The Connect Pharma" />
+    </a>
+    <nav id="primary-navigation" class="main-nav" aria-label="Primary navigation">
+      <a href="/index.html" data-nav-link="home"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m3 10 9-7 9 7v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/><path d="M9 22V12h6v10"/></svg><span>Home</span></a>
+      <a href="/search.html" data-nav-link="catalogue"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="M3 8v9l9 5 9-5V8M12 13v9M7.5 5.5l9 5"/></svg><span>Wholesale Catalogue</span></a>
+      <a href="/about.html" data-nav-link="about"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg><span>About Us</span></a>
+      <a href="/contact.html" data-nav-link="contact"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.4 19.4 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7l.5 3a2 2 0 0 1-.6 1.8L7.7 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 1.8-.6l3 .5a2 2 0 0 1 2.2 2.5Z"/></svg><span>Contact</span></a>
+      <a href="/map.html" data-nav-link="map"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg><span>Coverage Map</span></a>
+      <div id="cp-role-nav-links" class="cp-role-nav-links" hidden></div>
+      <div id="local-preview-slot" class="role-preview" hidden>
+        <button class="role-preview-trigger" type="button" aria-label="Open local preview roles" aria-expanded="false" aria-controls="local-preview-menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="8" r="4"/><path d="M4.5 21a7.5 7.5 0 0 1 15 0"/></svg></button>
+        <div class="role-preview-menu" id="local-preview-menu" role="group" aria-label="Local preview roles" hidden>
+          <span class="role-preview-label">Local Preview</span>
+          <a href="/preview/admin">Admin</a>
+          <a href="/preview/retailer">Retailer</a>
+          <a href="/preview/distributor">Dealer</a>
+        </div>
+      </div>
+    </nav>
+    <div class="nav-actions">
+      <button class="theme-toggle theme-toggle-bar" type="button" aria-label="Switch to dark theme"><svg class="theme-icon theme-icon-moon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79Z"/></svg><svg class="theme-icon theme-icon-sun" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg></button>
+      <div class="cp-nav-auth-slot">
+        <a class="cp-nav-auth-link cp-nav-auth-guest" href="/login.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4M10 17l5-5-5-5M15 12H3"/></svg><span>Sign In / Portal</span></a>
+        <a class="cp-nav-auth-link cp-nav-auth-account" href="/dashboard.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="8" r="4"/><path d="M4.5 21a7.5 7.5 0 0 1 15 0"/></svg><span>Dashboard / Account</span></a>
+      </div>
+      <button class="nav-toggle" type="button" aria-label="Open navigation menu" aria-controls="primary-navigation" aria-expanded="false"><svg class="menu-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg><svg class="close-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+    </div>
+  </div>
+</header>
 
 <main>
   <section class="hero-landing cp-hero" aria-labelledby="cp-hero-title">
     <div class="cp-hero-shell">
       <div class="cp-hero-layout">
         <div class="cp-hero-copy">
-          <p class="cp-hero-trust-pill">
-            <span class="cp-hero-live-dot" aria-hidden="true"></span>
-            <span>Tamil Nadu B2B Pharma Exchange <span aria-hidden="true">•</span> Form 20B/21B &amp; GSTIN verified</span>
-          </p>
-          <h1 class="cp-hero-title" id="cp-hero-title">Tamil Nadu’s B2B Pharmaceutical Marketplace for Licensed Pharmacies &amp; Stockists</h1>
-          <p class="cp-hero-subtitle">Compare live PTR, PTS, bonus schemes, and batch expiry across verified Tamil Nadu wholesale distributors—backed by 100% TN Drugs Control compliance on every indent.</p>
+          <p class="cp-hero-kicker">For pharmacies and wholesalers across Tamil Nadu</p>
+          <h1 class="cp-hero-title" id="cp-hero-title">Source medicines at the right price.</h1>
+          <p class="cp-hero-subtitle">Compare wholesale rates, stockist schemes and pack details in one place. Built for licensed pharmacies and verified distributors.</p>
 
           <form class="cp-hero-command" action="/search.html" method="get" role="search">
             <label class="cp-hero-visually-hidden" for="cp-hero-query">Search molecule, brand, or composition</label>
             <div class="cp-hero-search-field">
               <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.8"></circle><path d="m16 16 4.5 4.5"></path></svg>
-              <input id="cp-hero-query" name="q" type="search" autocomplete="off" placeholder="Search molecule, brand, or composition (e.g., Telmisartan 40, Dolo 650)..." />
+              <input id="cp-hero-query" name="q" type="search" autocomplete="off" placeholder="Medicine, brand or composition" />
             </div>
             <div class="cp-hero-district-field">
               <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"></path><circle cx="12" cy="10" r="2.5"></circle></svg>
@@ -47,7 +94,7 @@
           </form>
 
           <div class="cp-hero-quick-search" aria-label="Popular medicine searches">
-            <span class="cp-hero-quick-label">Popular searches</span>
+            <span class="cp-hero-quick-label">Try a search</span>
             <div class="cp-hero-molecule-list">
               <button type="button" class="cp-hero-molecule" data-molecule="paracetamol650" aria-pressed="false">Paracetamol 650</button>
               <button type="button" class="cp-hero-molecule" data-molecule="metforminSR" aria-pressed="false">Metformin SR</button>
@@ -82,11 +129,10 @@
         </div>
 
         <div class="cp-hero-terminal-wrap">
-          <div class="cp-hero-terminal-shadow" aria-hidden="true"></div>
           <article class="cp-hero-terminal" aria-label="Tamil Nadu wholesale rate comparison preview">
             <header class="cp-hero-terminal-topbar">
-              <div class="cp-hero-feed-label"><span class="cp-hero-feed-dot" aria-hidden="true"></span>Live wholesale feed <span aria-hidden="true">•</span> Tamil Nadu</div>
-              <span class="cp-hero-stockist-status"><span aria-hidden="true"></span>14 Verified Stockists Online</span>
+              <div class="cp-hero-feed-label">Wholesale comparison <span aria-hidden="true">·</span> Tamil Nadu</div>
+              <span class="cp-hero-stockist-status">Illustrative offers</span>
             </header>
 
             <div class="cp-hero-product">
@@ -312,58 +358,37 @@
   </section>
 
   <section class="container highlight-section" aria-labelledby="marketplace-features-title">
-    <h2 class="highlight-section-title" id="marketplace-features-title">Everything You Need to Source with Confidence</h2>
+    <p class="page-eyebrow">The marketplace</p>
+    <h2 class="highlight-section-title" id="marketplace-features-title">Source with the details in view</h2>
     <div class="highlight-grid">
       <article class="highlight-card">
-        <span class="icon"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-4-4"></path></svg></span>
+        <span class="feature-number" aria-hidden="true">01</span>
         <div><h3>Search with useful details</h3><p>Find listings by medicine, composition, brand, or pack.</p></div>
       </article>
       <article class="highlight-card">
-        <span class="icon"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M4 5h16M4 9h16M8 5c5 0 5 8 0 8H5l8 6"></path></svg></span>
+        <span class="feature-number" aria-hidden="true">02</span>
         <div><h3>Compare supplier offers</h3><p>Review indicative prices, stock details, and schemes together.</p></div>
       </article>
       <article class="highlight-card">
-        <span class="icon"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M3 21h18M5 21V7l7-4 7 4v14M9 9h.01M15 9h.01M9 13h.01M15 13h.01M10 21v-4h4v4"></path></svg></span>
+        <span class="feature-number" aria-hidden="true">03</span>
         <div><h3>Explore supplier profiles</h3><p>See supplier information alongside each relevant listing.</p></div>
       </article>
       <article class="highlight-card">
-        <span class="icon"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"></rect><path d="m3 7 9 6 9-6"></path></svg></span>
+        <span class="feature-number" aria-hidden="true">04</span>
         <div><h3>Start a direct enquiry</h3><p>Discuss availability, final pricing, and terms with a supplier.</p></div>
       </article>
     </div>
   </section>
 
-  <section class="container pb-10" id="role-previews" aria-labelledby="role-previews-title">
-    <p class="page-eyebrow">Explore without an account</p>
-    <h2 class="text-2xl font-extrabold text-brand-navy" id="role-previews-title">Preview every portal</h2>
-    <p class="mt-2 max-w-2xl text-sm leading-6 text-slate-600">
-      Open a read-only, sample-only view of the admin, distributor, or retailer experience. No sign-in or credentials are required.
-    </p>
-    <div class="mt-6 grid gap-4 sm:grid-cols-3">
-      <a class="card p-5 text-brand-navy no-underline" href="/preview/admin">
-        <strong class="block">Admin preview</strong>
-        <span class="mt-2 block text-sm text-slate-600">Platform, approvals, revenue, and audit workflows</span>
-      </a>
-      <a class="card p-5 text-brand-navy no-underline" href="/preview/distributor">
-        <strong class="block">Distributor preview</strong>
-        <span class="mt-2 block text-sm text-slate-600">Catalogue, enquiries, subscriptions, and KYC</span>
-      </a>
-      <a class="card p-5 text-brand-navy no-underline" href="/preview/retailer">
-        <strong class="block">Retailer preview</strong>
-        <span class="mt-2 block text-sm text-slate-600">Medicine search, supplier coverage, and enquiries</span>
-      </a>
-    </div>
-  </section>
-
   <section class="container pb-10" id="how-it-works">
-    <p class="page-eyebrow" id="platform-steps-title">How it works</p>
-    <h2 class="text-2xl font-extrabold text-brand-navy">How the platform works</h2>
+    <p class="page-eyebrow" id="platform-steps-title">Working with the platform</p>
+    <h2 class="text-2xl font-extrabold text-brand-navy">Three steps to place a better enquiry</h2>
     <div class="steps-grid mt-6">
       <div class="step-card"><span class="step-num">1</span><h3>Search medicines</h3><p>Find wholesale listings by name, composition, brand, or pack size.</p></div>
       <div class="step-card"><span class="step-num">2</span><h3>Compare offers</h3><p>Review prices, GST, schemes, stock status, and supplier distance side by side.</p></div>
       <div class="step-card"><span class="step-num">3</span><h3>Send an enquiry</h3><p>Contact the supplier directly to confirm price, availability, and delivery terms.</p></div>
     </div>
-    <p class="text-sm text-slate-500 mt-6">Demo preview — listings and figures are illustrative and not connected to live supplier feeds.</p>
+    <p class="text-sm text-slate-500 mt-6">Illustrative preview — listings and figures are not connected to live supplier feeds.</p>
   </section>
 
   <section class="container pb-16" id="for-businesses">
@@ -382,7 +407,7 @@
 </main>
 
 <div id="site-footer"></div>
-<script src="/assets/auth-client.js"></script>
-  <script src="/assets/app.js"></script>
+<script src="/assets/auth-client.js?v=20261205"></script>
+  <script src="/assets/app.js?v=20261205-5"></script>
 </body>
 </html>

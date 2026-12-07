@@ -1,9 +1,8 @@
 import express from 'express';
-import postgres from 'postgres';
 import { Ratelimit } from '@upstash/ratelimit';
 import { Redis } from '@upstash/redis';
 import { randomUUID } from 'node:crypto';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import cookieParser from 'cookie-parser';
@@ -12,6 +11,8 @@ import {
   DeleteObjectCommand, GetObjectCommand, PutObjectCommand, S3Client
 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
+import { createPool, createSql } from './database.mjs';
+import { loadLocalEnv } from './env.mjs';
 import { deleteAccountKycObjects, validateAccountKycStorageKeys } from './account-deletion.mjs';
 import { verifyCashfreeWebhookSignature } from './cashfree-webhook.mjs';
 import {
@@ -22,7 +23,6 @@ import {
   getJwtSecret,
   hashPassword,
   isActiveUser,
-  normalizeEmail,
   publicUser,
   setSessionCookie,
   signSessionToken,
@@ -34,30 +34,17 @@ import {
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
-// Minimal .env.local loader (no dependency)
-const envPath = join(__dirname, '..', '.env.local');
-if (existsSync(envPath)) {
-  for (const line of readFileSync(envPath, 'utf8').split('\n')) {
-    const match = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*)\s*$/);
-    if (match && !process.env[match[1]]) {
-      process.env[match[1]] = match[2].replace(/^["']|["']$/g, '');
-    }
-  }
-}
+loadLocalEnv();
 
-const databaseUrl = process.env.DATABASE_URL || process.env.NEON_DATABASE_URL;
+const databaseUrl = process.env.DATABASE_URL;
 if (!databaseUrl) {
   // Do not exit on serverless platforms: static pages should still render and
   // API routes should return errors instead of taking the whole function down.
-  console.error('DATABASE_URL or NEON_DATABASE_URL is not configured; API routes will fail.');
+  console.error('DATABASE_URL is not configured; API routes will fail.');
 }
 
-const sql = postgres(databaseUrl || 'postgres://localhost:5432/connect_pharma_unconfigured', {
-  max: 5,
-  ssl: 'require',
-  connect_timeout: 10,
-  idle_timeout: 20
-});
+const pool = createPool(databaseUrl);
+const sql = pool ? createSql(pool) : null;
 const app = express();
 app.use(express.json({
   limit: '1mb',
@@ -68,6 +55,9 @@ app.use(express.json({
 
 const PORT = Number(process.env.PORT || 4000);
 const WEB_DIR = join(__dirname, '..', 'public');
+// Role previews are sample-only public routes. Keep them enabled in every
+// environment so local and hosted deployments expose the same UI.
+const localRolePreviewEnabled = true;
 const hasUpstashConfig = Boolean(process.env.UPSTASH_REDIS_REST_URL && process.env.UPSTASH_REDIS_REST_TOKEN);
 const JWT_SECRET = getJwtSecret();
 const hasJwtConfig = Boolean(JWT_SECRET);
@@ -77,12 +67,12 @@ const CONTENT_SECURITY_POLICY = [
   "object-src 'none'",
   "frame-ancestors 'none'",
   "form-action 'self' https://cashfree.com https://*.cashfree.com",
-  "script-src 'self' 'unsafe-inline' https://maps.googleapis.com https://maps.gstatic.com https://sdk.cashfree.com",
+  "script-src 'self' 'unsafe-inline' https://maps.googleapis.com https://maps.gstatic.com https://sdk.cashfree.com https://*.clerk.accounts.dev",
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "img-src 'self' data: blob: https://*.googleapis.com https://*.gstatic.com https://*.google.com https://*.googleusercontent.com",
   "font-src 'self' data: https://fonts.gstatic.com",
-  "connect-src 'self' https://*.googleapis.com https://*.gstatic.com https://*.cashfree.com",
-  "frame-src 'self' https://cashfree.com https://*.cashfree.com https://challenges.cloudflare.com",
+  "connect-src 'self' https://*.googleapis.com https://*.gstatic.com https://*.cashfree.com https://*.clerk.accounts.dev https://*.vercel.app https://connectpharma.in https://www.connectpharma.in",
+  "frame-src 'self' https://cashfree.com https://*.cashfree.com https://challenges.cloudflare.com https://*.clerk.accounts.dev",
   "worker-src 'self' blob:"
 ].join('; ');
 let r2Client;
@@ -116,12 +106,23 @@ app.use((_req, res, next) => {
   next();
 });
 
-// Cookie parsing for the JWT session and CORS for credentialed cross-origin
-// calls when PUBLIC_APP_URL names an explicit frontend origin.
 app.use(cookieParser());
-if (process.env.PUBLIC_APP_URL) {
-  app.use(cors({ origin: process.env.PUBLIC_APP_URL.replace(/\/+$/, ''), credentials: true }));
-}
+app.use(cors({
+  credentials: true,
+  origin(origin, callback) {
+    if (!origin) return callback(null, true);
+    try {
+      const url = new URL(origin);
+      const allowedHosts = new Set(['connectpharma.in', 'www.connectpharma.in']);
+      if (process.env.PUBLIC_APP_URL) {
+        allowedHosts.add(new URL(process.env.PUBLIC_APP_URL).hostname);
+      }
+      callback(null, allowedHosts.has(url.hostname) || url.hostname.endsWith('.vercel.app'));
+    } catch {
+      callback(null, false);
+    }
+  }
+}));
 
 // ---------- helpers ----------
 
@@ -411,7 +412,7 @@ function normalizeSignupPhone(value) {
 async function findUserById(userId) {
   const [user] = await sql`
     select id, role, email, phone, full_name as "fullName", status,
-           is_active as "isActive", email_verified as "emailVerified",
+           is_active as "isActive",
            onboarding_details as "onboardingDetails",
            consent_accepted_at as "consentAcceptedAt",
            created_at as "createdAt", updated_at as "updatedAt"
@@ -498,12 +499,17 @@ function requireSameOrigin(req, res, next) {
 }
 
 app.use('/api', apiRateLimit);
-const PUBLIC_API_PATHS = new Set(['/health', '/config', '/public-config']);
+const PUBLIC_API_PATHS = new Set([
+  '/health', '/config', '/public-config',
+  '/local-preview-config', '/local-preview-page'
+]);
 app.use('/api', (req, res, next) => {
   // Surface a clear configuration error instead of a generic 500 when the
   // deployment is missing DATABASE_URL (e.g. env vars not yet added on Vercel).
   // Public config/health routes stay reachable so the frontend can still boot.
-  if (!databaseUrl && !PUBLIC_API_PATHS.has(req.path)) {
+  const isPublicRoute = PUBLIC_API_PATHS.has(req.path)
+    || req.path.startsWith('/local-preview/');
+  if (!databaseUrl && !isPublicRoute) {
     return res.status(503).json({
       error: 'Database is not configured on this deployment. Set DATABASE_URL in the hosting environment and redeploy.',
       code: 'database_not_configured'
@@ -526,9 +532,16 @@ app.get('/api/config', (req, res) => {
 // cache briefly (publishable values only, never secrets).
 app.get('/api/public-config', (req, res) => {
   res.setHeader('Cache-Control', 'public, max-age=300');
+  const forwardedProto = req.get('x-forwarded-proto');
+  const proto = forwardedProto ? forwardedProto.split(',')[0].trim() : req.protocol;
+  const host = req.get('host');
+  const runtimeOrigin = host ? `${proto}://${host}` : '';
+  const appUrl = process.env.VERCEL === '1'
+    ? runtimeOrigin
+    : (process.env.PUBLIC_APP_URL || runtimeOrigin);
   res.json({
     authMethod: 'password',
-    appUrl: process.env.PUBLIC_APP_URL || '',
+    appUrl,
     features: {
       kycUploadEnabled: Boolean(getR2Config()),
       paymentsEnabled: Boolean(getCashfreeConfig())
@@ -653,8 +666,7 @@ app.post('/api/onboarding', signupRateLimit, requireAuth(), requireSameOrigin, a
   if (req.user.role === 'admin') {
     return res.status(403).json({ error: 'Admin accounts do not use business onboarding.', code: 'forbidden' });
   }
-  const { role, fullName, phone, businessName, licenceNumber, licenceType, gstin, district, consentAccepted } = req.body || {};
-  const normalizedName = typeof fullName === 'string' ? fullName.trim() : '';
+  const { role, phone, businessName, licenceNumber, licenceType, gstin, district, consentAccepted } = req.body || {};
   const normalizedPhone = phone === undefined || phone === null || phone === ''
     ? null
     : normalizeSignupPhone(phone);
@@ -672,7 +684,6 @@ app.post('/api/onboarding', signupRateLimit, requireAuth(), requireSameOrigin, a
 
   if (
     !['supplier', 'medical_shop'].includes(role) ||
-    normalizedName.length < 2 || normalizedName.length > 120 ||
     (phone !== undefined && phone !== null && phone !== '' && !normalizedPhone) ||
     business === null || licence === null || licenceKind === null ||
     taxId === null || tnDistrict === null ||
@@ -692,7 +703,6 @@ app.post('/api/onboarding', signupRateLimit, requireAuth(), requireSameOrigin, a
   const [account] = await sql`
     update users
     set role = ${role},
-        full_name = ${normalizedName},
         phone = coalesce(${normalizedPhone}, phone),
         onboarding_details = ${sql.json(onboardingDetails)},
         consent_accepted_at = coalesce(consent_accepted_at, now()),
@@ -714,6 +724,7 @@ app.get('/api/health', asyncRoute(async (_req, res) => {
   let database = false;
   const missingAdminWorkflowObjects = [];
   try {
+    if (!sql) throw new Error('DATABASE_URL is not configured.');
     await sql`select 1`;
     database = true;
   } catch (error) {
@@ -725,26 +736,6 @@ app.get('/api/health', asyncRoute(async (_req, res) => {
         select to_regclass('public.admin_audit_logs') is not null as audit_logs,
                to_regclass('public.billing_payments') is not null as billing_payments,
                to_regclass('public.account_deletion_jobs') is not null as deletion_jobs,
-               exists (
-                 select 1 from information_schema.columns
-                 where table_schema = 'public' and table_name = 'users'
-                   and column_name = 'supabase_auth_id'
-               ) as supabase_auth_id,
-               exists (
-                 select 1 from information_schema.columns
-                 where table_schema = 'public' and table_name = 'users'
-                   and column_name = 'clerk_user_id'
-               ) as clerk_user_id,
-               exists (
-                 select 1 from information_schema.columns
-                 where table_schema = 'public' and table_name = 'account_deletion_jobs'
-                   and column_name = 'supabase_auth_id'
-               ) as deletion_auth_id,
-               exists (
-                 select 1 from information_schema.columns
-                 where table_schema = 'public' and table_name = 'account_deletion_jobs'
-                   and column_name = 'clerk_user_id'
-               ) as deletion_clerk_id,
                exists (
                  select 1 from pg_type t
                  join pg_namespace n on n.oid = t.typnamespace
@@ -759,10 +750,6 @@ app.get('/api/health', asyncRoute(async (_req, res) => {
       if (!schema.audit_logs) missingAdminWorkflowObjects.push('admin_audit_logs');
       if (!schema.billing_payments) missingAdminWorkflowObjects.push('billing_payments');
       if (!schema.deletion_jobs) missingAdminWorkflowObjects.push('account_deletion_jobs');
-      if (!schema.supabase_auth_id) missingAdminWorkflowObjects.push('users.supabase_auth_id');
-      if (!schema.clerk_user_id) missingAdminWorkflowObjects.push('users.clerk_user_id');
-      if (!schema.deletion_auth_id) missingAdminWorkflowObjects.push('account_deletion_jobs.supabase_auth_id');
-      if (!schema.deletion_clerk_id) missingAdminWorkflowObjects.push('account_deletion_jobs.clerk_user_id');
       if (!schema.kyc_status_enum) missingAdminWorkflowObjects.push('kyc_document_status');
       if (!schema.kyc_review_columns) missingAdminWorkflowObjects.push('kyc_documents review columns');
     } catch (error) {
@@ -798,6 +785,7 @@ app.get('/api/health', asyncRoute(async (_req, res) => {
       : 'degraded';
   res.status(database ? 200 : 503).json({
     status,
+    database: database ? 'ok' : 'unavailable',
     core,
     optional,
     checks: {
@@ -1376,7 +1364,7 @@ app.get('/api/supplier/enquiries', asyncRoute(async (req, res) => {
     select
       e.id,
       e.medical_shop_id as "medicalShopId",
-      u.full_name as "medicalShopName",
+      coalesce(u.full_name, u.onboarding_details->>'businessName', u.email) as "medicalShopName",
       e.medicine_id as "medicineId",
       mm.medicine_name as "medicineName",
       e.quantity,
@@ -1423,13 +1411,13 @@ app.get('/api/admin/accounts', asyncRoute(async (req, res) => {
   const rows = status === 'all'
     ? await sql`
       select id, full_name as "fullName", email, role, status,
-             email_verified as "emailVerified", created_at as "createdAt"
+             created_at as "createdAt"
       from users where role <> 'admin'
       order by created_at desc limit 200
     `
     : await sql`
       select id, full_name as "fullName", email, role, status,
-             email_verified as "emailVerified", created_at as "createdAt"
+             created_at as "createdAt"
       from users where role <> 'admin' and status = ${status}
       order by created_at desc limit 200
     `;
@@ -1438,7 +1426,7 @@ app.get('/api/admin/accounts', asyncRoute(async (req, res) => {
 
 app.get('/api/admin/accounts/pending', asyncRoute(async (_req, res) => {
   const rows = await sql`
-    select id, full_name as "fullName", email, role, email_verified as "emailVerified", created_at as "createdAt"
+    select id, full_name as "fullName", email, role, status, created_at as "createdAt"
     from users
     where status = 'pending'
     order by created_at desc
@@ -1853,7 +1841,7 @@ app.post('/api/billing/orders', requireAccount('supplier', 'medical_shop'), requ
       order_currency: 'INR',
       customer_details: {
         customer_id: req.account.id,
-        customer_name: req.account.fullName,
+        customer_name: req.account.fullName || req.account.email,
         customer_email: req.account.email,
         customer_phone: phone
       },
@@ -2142,17 +2130,35 @@ app.get('/about', (req, res, next) => {
   });
 });
 
-// Public, credential-free role previews. These routes intentionally serve the
-// sample-only demo page in both local and production environments.
-app.get(['/preview/admin', '/preview/admin.html'], (_req, res) => {
-  res.redirect(302, '/demo.html?role=admin');
+app.get('/api/local-preview-config', (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ enabled: localRolePreviewEnabled });
 });
-app.get(['/preview/distributor', '/preview/supplier', '/preview/distributor.html', '/preview/supplier.html'], (_req, res) => {
-  res.redirect(302, '/demo.html?role=supplier');
-});
-app.get(['/preview/retailer', '/preview/medical-shop', '/preview/retailer.html', '/preview/medical-shop.html'], (_req, res) => {
-  res.redirect(302, '/demo.html?role=medical_shop');
-});
+
+function serveLocalPreviewPage(_req, res, next) {
+  if (!localRolePreviewEnabled) return res.sendStatus(404);
+  res.setHeader('Cache-Control', 'public, max-age=0, must-revalidate');
+  res.sendFile(join(WEB_DIR, 'preview.html'), (error) => {
+    if (error && !res.headersSent) next(error);
+  });
+}
+
+app.get(['/api/local-preview-page', '/preview', '/preview.html'], serveLocalPreviewPage);
+
+function redirectToLocalRolePreview(req, res) {
+  if (!localRolePreviewEnabled) return res.sendStatus(404);
+  const role = {
+    admin: 'admin',
+    retailer: 'medical_shop',
+    distributor: 'supplier',
+    supplier: 'supplier',
+    'medical-shop': 'medical_shop'
+  }[req.params.role];
+  if (!role) return res.sendStatus(404);
+  res.redirect(302, `/preview.html?role=${role}`);
+}
+
+app.get(['/api/local-preview/:role', '/preview/:role'], redirectToLocalRolePreview);
 
 // Bare portal roots redirect to each role's dashboard so /admin, /supplier,
 // and /medical-shop work both locally and on Vercel (mirrors vercel.json).
@@ -2160,7 +2166,17 @@ app.get(['/admin', '/admin/'], (_req, res) => res.redirect(302, '/admin/dashboar
 app.get(['/supplier', '/supplier/'], (_req, res) => res.redirect(302, '/supplier/dashboard.html'));
 app.get(['/medical-shop', '/medical-shop/'], (_req, res) => res.redirect(302, '/medical-shop/dashboard.html'));
 
-app.use(express.static(WEB_DIR));
+app.use(express.static(WEB_DIR, {
+  setHeaders(res, filePath) {
+    if (/\.html$/i.test(filePath)) {
+      res.setHeader('Cache-Control', 'public, max-age=0, must-revalidate');
+    } else if (/\.(?:css|js)$/i.test(filePath)) {
+      res.setHeader('Cache-Control', 'public, max-age=0, must-revalidate');
+    } else if (/\.(?:png|jpe?g|gif|svg|ico|woff2?)$/i.test(filePath)) {
+      res.setHeader('Cache-Control', 'public, max-age=3600, must-revalidate');
+    }
+  }
+}));
 
 // Clean URLs for local/dev parity with Vercel's cleanUrls: /login resolves to
 // /login.html and /admin/dashboard to /admin/dashboard.html. Truly unknown
@@ -2215,6 +2231,6 @@ export default app;
 // provides its own listener; only bind a port for local/standalone runs.
 if (process.env.VERCEL !== '1') {
   app.listen(PORT, () => {
-    console.log(`Connect Pharma HTML app → http://localhost:${PORT}`);
+    console.log(`Connect Pharma HTML app listening on port ${PORT}`);
   });
 }

@@ -7,7 +7,8 @@
   },
   "scripts": {
     "dev": "node server/index.mjs",
-    "build": "node --check server/index.mjs && node --check api/[[...path]].mjs && node --check public/assets/app.js && node --check public/assets/demo.js && node --check public/assets/auth-client.js",
+    "build": "node --check server/index.mjs && node --check server/database.mjs && node --check server/env.mjs && node --check api/index.mjs && node --check api/[[...path]].mjs && node --check scripts/migrate.mjs && node --check public/assets/app.js && node --check public/assets/demo.js && node --check public/assets/auth-client.js",
+    "parity:audit": "node scripts/parity-audit.mjs",
     "start": "node server/index.mjs",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
@@ -16,7 +17,8 @@
     "test:e2e": "playwright test",
     "test:e2e:live": "node scripts/verify-e2e.mjs",
     "db:seed-plans": "node scripts/seed-plans.mjs",
-    "db:seed-medicines": "node scripts/seed-medicines.mjs"
+    "db:seed-medicines": "node scripts/seed-medicines.mjs",
+    "db:migrate": "node scripts/migrate.mjs"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1176.0",
@@ -28,7 +30,7 @@
     "cors": "^2.8.6",
     "express": "^5.3.0",
     "jose": "^6.2.18",
-    "postgres": "^3.4.7",
+    "pg": "^8.23.1",
     "serverless-http": "^3.2.0"
   },
   "devDependencies": {

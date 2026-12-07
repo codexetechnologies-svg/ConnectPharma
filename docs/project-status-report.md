@@ -4,6 +4,35 @@
 **Scope:** Active Express app (`npm run dev`, serves `web/`), its APIs, configured database health, targeted tests, and documented integrations.
 
 > Percentages below are reasoned completion estimates, not measured code coverage, uptime, or a security certification. “Implemented” means code/UI exists; it does not mean a live third-party flow was exercised.
+>
+> Historical snapshot: this report describes the earlier Supabase/web deployment and is superseded by the current Express app, which serves `public/` and uses built-in password authentication. Its scores, environment checklist, and test results are not current production-readiness evidence.
+
+## Current database verification — 2026-12-05
+
+The following checks were run against the Neon database configured locally. Connection strings and credentials were not printed.
+
+| Check | Result |
+|---|---|
+| Local environment loading | `.env.local` and `.env` exist; `server/env.mjs` loaded configuration. `DATABASE_URL` is a Neon pooler URL and `DIRECT_URL` is direct; both resolve to the same database target. |
+| TLS certificate verification | Enabled by default in `server/database.mjs`; `DATABASE_SSL_REJECT_UNAUTHORIZED=false` is the only explicit opt-out. Unit tests verify the default, opt-out, and invalid-value rejection. |
+| Migration run | `npm run db:migrate` succeeded over `DIRECT_URL`; migrations `0000`–`0006` were already applied, with checksums matching the repository files. All 16 required tables passed verification. |
+| Local health | Fresh local server returned HTTP 200; `"database":"ok"` and admin workflow schema was ready. Overall status was `"degraded"` because Cashfree billing and private KYC storage are not configured. |
+| PostgreSQL-dependent browser test | Not run against a database: `PLAYWRIGHT_TEST_DATABASE_URL` is absent. The approval-queue integration test remained skipped. Production was not used for tests. |
+| Neon PITR / backups | Not verified. No Neon management API credentials or console evidence were available; a successful SQL connection cannot establish the branch's PITR retention or backup configuration. |
+
+SHA-256 checksums of the verified migration files:
+
+| Migration | SHA-256 |
+|---|---|
+| `0000_business_schema.sql` | `44ffbed5433b417435a72463eff29ff0ccf431168522f8cdfc547a538ff32951` |
+| `0001_otp_verifications_index.sql` | `ffee83240df7449ff19c158422a3026ec80ace5ffdef5cfc2b97b69308a327b8` |
+| `0002_password_auth.sql` | `be8cf5a2d969374344ac3f04855de3c16c847894537b85e8d886f5299ac65352` |
+| `0003_admin_billing_kyc.sql` | `8e11093613befe46ff3c9d6e0c9fad848540d9ce7a9257c38fe9cd12581c23f0` |
+| `0004_clerk_auth.sql` | `a1ce7158c99de8db2b544fffe505824386a0a7b890e9794ae07d5cbd56073353` |
+| `0005_jwt_password_auth.sql` | `d4038eed40155dfa7bcc095474126f2bf68c8edf04009c50dc8315abf68b6898` |
+| `0006_optional_account_name.sql` | `93637bc45d6ad55f86e02dd5d75a549afb7cc771a1897706a59a7dc71b3cb45d` |
+
+`npm run test:unit` passed (35 tests). A browser-suite run with production database access explicitly blocked had 57 passed, 3 failed, and 1 skipped: the failures were the landing page's obsolete copy expectation, a map test requiring database data, and an obsolete sign-in heading expectation. The skipped test requires a dedicated isolated PostgreSQL database.
 
 ## Executive status
 

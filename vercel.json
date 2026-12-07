@@ -1,5 +1,40 @@
 {
+  "installCommand": "npm ci",
+  "buildCommand": "npm run build",
+  "framework": null,
+  "outputDirectory": "public",
   "cleanUrls": true,
+  "functions": {
+    "api/**/*.mjs": {
+      "includeFiles": "public/**"
+    }
+  },
+  "headers": [
+    {
+      "source": "/(.*)\\.html",
+      "headers": [
+        { "key": "Cache-Control", "value": "public, max-age=0, must-revalidate" }
+      ]
+    },
+    {
+      "source": "/",
+      "headers": [
+        { "key": "Cache-Control", "value": "public, max-age=0, must-revalidate" }
+      ]
+    },
+    {
+      "source": "/((?!assets/|api/)[^.]*)",
+      "headers": [
+        { "key": "Cache-Control", "value": "public, max-age=0, must-revalidate" }
+      ]
+    },
+    {
+      "source": "/assets/(.*)",
+      "headers": [
+        { "key": "Cache-Control", "value": "public, max-age=0, must-revalidate" }
+      ]
+    }
+  ],
   "redirects": [
     {
       "source": "/admin",
@@ -34,16 +69,20 @@
   ],
   "rewrites": [
     {
-      "source": "/preview/admin",
-      "destination": "/demo.html?role=admin"
+      "source": "/preview",
+      "destination": "/api/local-preview-page"
     },
     {
-      "source": "/preview/distributor",
-      "destination": "/demo.html?role=supplier"
+      "source": "/preview.html",
+      "destination": "/api/local-preview-page"
     },
     {
-      "source": "/preview/retailer",
-      "destination": "/demo.html?role=medical_shop"
+      "source": "/preview/:role",
+      "destination": "/api/local-preview/:role"
+    },
+    {
+      "source": "/api/:path*",
+      "destination": "/api/[[...path]]"
     }
   ]
 }

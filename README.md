@@ -6,16 +6,16 @@ The active application is an Express HTML marketplace served from `public/` and 
 
 ## Production-readiness status
 
-- Authentication uses one email/password sign-in for supplier, medical shop, and admin accounts. Public registration is limited to suppliers and medical shops; new accounts are activated after email verification. Admin accounts must be provisioned by an operator.
+- Authentication uses one Express email/password sign-in for supplier, medical shop, and admin accounts. Public registration is limited to suppliers and medical shops; new accounts remain pending until an administrator approves them. Email verification and password-reset email delivery are not implemented. Admin accounts must be provisioned by an operator.
 - The HTML app includes role-specific admin navigation, account lifecycle actions, plan management, private KYC review, and Cashfree checkout wiring. These workflows require the manual migration and provider configuration described in [Admin, billing, and KYC workflows](./docs/admin-workflows.md).
-- `GET /api/health` reports database connectivity, missing admin workflow schema objects, and Cashfree/R2/Supabase Auth deletion configuration; it never returns credential values.
-- Admin account deletion suspends access, removes linked Supabase Auth and private R2 KYC data, and preserves settled payment records without an account link. It requires migration 0003 plus server-only `SUPABASE_SERVICE_ROLE_KEY`; failed cleanup remains retryable.
+- `GET /api/health` reports database connectivity, missing admin workflow schema objects, and optional Cashfree/R2 readiness; it never returns credential values.
+- Admin account deletion suspends access, removes private R2 KYC data when configured, and preserves settled payment records without an account link. Password credentials are stored with the application account, so no external identity-provider key is required; failed storage cleanup remains retryable.
 - GST invoicing, automated recurring charges, and document malware scanning are not implemented. Do not launch live billing or KYC collection until operational policies and provider configuration are reviewed.
-- `database/schema.sql` is a schema reference. The OTP index/attempt-count migration is in `database/migrations/0001_otp_verifications_index.sql`; review it and back up the database before applying. Migrations are never run automatically.
+- The active Express schema is represented by the ordered files in `database/migrations/`; the separate prototype's `database/schema.sql` is not the Vercel app's schema source. Migrations are never run automatically.
 
-Production readiness is not complete. Review and back up the database before applying migration 0003, configure sandbox providers before exercising integrations, and review security, privacy, tax, and operational policies before production use.
+Production readiness is not complete. Back up the database before applying pending migrations, configure sandbox providers before exercising integrations, and review security, privacy, tax, and operational policies before production use.
 
-The separate Next.js prototype uses PostgreSQL, a unique `SESSION_SECRET`, Resend, and Upstash. The active Express HTML app uses Supabase Auth instead; see [Authentication and account registration](./docs/auth-email-setup.md) for its setup. Never commit secrets.
+The separate Next.js prototype is independent of the active Express HTML app. The Express app uses `DATABASE_URL` and `JWT_SECRET` (or `SESSION_SECRET`) for password authentication; configure Vercel with the intended production PostgreSQL database and secrets. See [Authentication and account registration](./docs/auth-email-setup.md) for the active auth behavior. Never commit secrets.
 
 ## Local development and browser tests
 
@@ -34,7 +34,7 @@ Sample-only public portal demos are available at `/preview/admin`, `/preview/dis
 
 `npm run typecheck` runs the TypeScript check. Keep `.env.local` private and never reuse a local secret in production.
 
-The `npm run dev` Express HTML app uses Supabase Auth for sign-in and registration. Public sign-up creates a pending PostgreSQL `users` row with the selected supplier or medical shop role; email verification automatically activates the account. Configure `SUPABASE_URL`, `SUPABASE_ANON_KEY` (or `SUPABASE_PUBLISHABLE_KEY`), `PUBLIC_APP_URL`, `DATABASE_URL`, and both Upstash variables. Allow `${PUBLIC_APP_URL}/login.html?verified=1` in Supabase's Auth redirect URL settings, and apply `database/migrations/0003_admin_billing_kyc.sql` before enabling signup. Private supplier/admin APIs fail closed until authentication is configured. Public search and map APIs are rate-limited; `robots.txt` is only a crawler hint, not an access-control mechanism. When deployed behind a reverse proxy, set `TRUST_PROXY_HOPS` to the trusted proxy count so rate limits use client addresses correctly. For production, set `NODE_ENV=production` and enforce HTTPS at the Express host or trusted proxy; the app adds HSTS in production and marks auth cookies `Secure` unless it is explicitly running in development.
+The `npm run dev` Express HTML app uses password authentication with signed session cookies. Set `DATABASE_URL` to Neon’s pooled connection URI for runtime queries; set `DIRECT_URL` to the unpooled URI for `npm run db:migrate`. Keep both values private and URL-encode special characters in passwords. The application does not need Supabase Auth keys to connect to PostgreSQL or pass its database health check. Apply the migrations before using account, catalogue, billing, or KYC workflows. Public search and map APIs are rate-limited; `robots.txt` is only a crawler hint, not an access-control mechanism. When deployed behind a reverse proxy, set `TRUST_PROXY_HOPS` to the trusted proxy count so rate limits use client addresses correctly. For production, set `NODE_ENV=production` and enforce HTTPS at the Express host or trusted proxy; the app adds HSTS in production and marks auth cookies `Secure` unless it is explicitly running in development.
 
 The Playwright tests start the development server when needed. Install its Chromium browser once if it is not already available:
 
@@ -42,26 +42,26 @@ The Playwright tests start the development server when needed. Install its Chrom
 npx playwright install chromium
 ```
 
-Apply `database/migrations/0003_admin_billing_kyc.sql` to the production database before enabling registration if it has not already been applied. Provision admin accounts through a controlled operator workflow; public registration does not allow admin roles.
+Run `npm run db:migrate` against the intended database before enabling registration. Provision admin accounts through a controlled operator workflow; public registration does not allow admin roles.
 
 Catalogue imports accept CSV files with `medicine, composition, brand, pack, basePrice, stock` columns. Catalogue, enquiry, approval, and plan actions are still demo-only.
 
 ## Deploying the Express app to Vercel
 
-The Vercel configuration in `vercel.json` enables clean URLs and maps the public admin, distributor, and retailer preview routes to the sample-only demo. Vercel's `public/` directory serves the frontend directly; `api/[[...path]].mjs` exposes the Express API as a Node.js Function. The production portal APIs still require authenticated accounts. Public previews use fictional data and do not call production APIs.
+The Vercel configuration in `vercel.json` pins `npm ci` and `npm run build`, sets `public/` as the static output directory, enables clean URLs, and maps preview routes to the sample-only demo. The API functions include `public/` so the Express preview-page route can serve the same HTML locally and on Vercel. The local Express server and Vercel therefore use `public/` as the single active frontend source; `dist/` is excluded from Vercel deployments. API behavior still depends on Vercel's environment variables and production database. The production portal APIs require authenticated accounts. Public previews use fictional data and do not call production APIs.
 
-Import this repository into Vercel (or link the existing Vercel project) and use the repository root as the project root. Vercel can detect the Node.js project from `package.json`; use `npm run build` as the build command and leave the output directory unset. Do not select the separate Next.js prototype as the framework.
+Import this repository into Vercel (or link the existing Vercel project) and set the project Root Directory to the repository root. Vercel can detect the Node.js project from `package.json`; `vercel.json` pins `npm run build` and `public/` as the output directory. Do not point the project root at `dist/` or select a different framework.
 
 Add these environment variables in Vercel Project Settings for each deployment environment. Use the actual production database and provider credentials; never copy `.env.local` or commit secrets.
 
 | Variable | Required for | Notes |
 | --- | --- | --- |
-| `DATABASE_URL` | API/database workflows | PostgreSQL connection string. Use a provider's serverless/pooler connection where appropriate and URL-encode reserved characters. |
-| `SUPABASE_URL` | Authentication | Supabase project URL. |
-| `SUPABASE_ANON_KEY` or `SUPABASE_PUBLISHABLE_KEY` | Authentication | Public project key; configure one. Never use a service-role key here. |
-| `PUBLIC_APP_URL` | Auth email redirects and payment callbacks | Set to the deployed HTTPS origin, with no trailing path or query string. Update Supabase's allowed redirect URLs to include `${PUBLIC_APP_URL}/login.html?verified=1`. |
+| `DATABASE_URL` | Runtime API/database workflows | Neon pooled PostgreSQL URI (`-pooler` host) with `sslmode=verify-full`; URL-encode reserved characters. |
+| `DIRECT_URL` | Manual/CI schema migrations only | Neon unpooled URI with `sslmode=verify-full`. The app does not use this for runtime queries; do not run migrations automatically during Vercel builds. |
+| `DATABASE_SSL_REJECT_UNAUTHORIZED` | PostgreSQL TLS certificate verification | Defaults to `true`. Keep enabled in production; `false` is only for a controlled local diagnostic. |
+| `SUPABASE_URL` and `SUPABASE_ANON_KEY` or `SUPABASE_PUBLISHABLE_KEY` | Legacy integration only | Not required by the active Express password-auth flow or the PostgreSQL health check. |
+| `PUBLIC_APP_URL` | Payment callbacks and trusted-origin configuration | Set to the deployed HTTPS origin, with no trailing path or query string. Email confirmation redirects are not used by the active Express app. |
 | `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` | Production rate limiting | Configure both to enable shared rate limits across serverless instances. |
-| `SUPABASE_SERVICE_ROLE_KEY` | Account deletion | Server-only; required only for the linked Auth user deletion workflow. |
 | `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET` | Private KYC file storage | Configure together. Keep the bucket private and use server-only credentials. |
 | `CASHFREE_APP_ID`, `CASHFREE_SECRET_KEY`, `CASHFREE_ENV` | Payments | Use sandbox credentials and `CASHFREE_ENV=sandbox` until the live integration is approved. |
 | `CASHFREE_WEBHOOK_SECRET` | Payment webhooks | Optional; if unset, webhook verification uses `CASHFREE_SECRET_KEY`. |
@@ -69,7 +69,7 @@ Add these environment variables in Vercel Project Settings for each deployment e
 
 Public `/preview/admin`, `/preview/distributor`, and `/preview/retailer` routes are available as sample-only demos.
 
-Review and apply the required SQL migrations to the production database before enabling registration or admin billing/KYC workflows. Never run migrations automatically during a Vercel build. After configuring environment variables, redeploy, then verify `/api/health`, sign-in, email verification, and the three public preview routes. A successful deployment does not by itself mean the app is production-ready; complete the security, privacy, and provider-readiness review above.
+Run `npm run db:migrate` manually against the intended Neon database before enabling registration or admin billing/KYC workflows. The command prefers `DIRECT_URL`, records applied migration checksums, and verifies required tables. Never run migrations automatically during a Vercel build. After configuring environment variables, redeploy, then verify `/api/health`, sign-in, and the three public preview routes. A successful deployment does not by itself mean the app is production-ready; complete the security, privacy, and provider-readiness review above.
 
 ## Deploying to Netlify
 

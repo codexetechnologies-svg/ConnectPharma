@@ -10,7 +10,8 @@
     ['Contact', '/contact.html'],
     ['Map', '/map.html']
   ];
-  const HOME_NAV_PATHS = new Set(['/', '/index.html', '/about.html', '/contact.html', '/map.html', '/demo.html']);
+  const HOME_NAV_PATHS = new Set(['/', '/index.html', '/about.html', '/contact.html', '/map.html', '/preview.html']);
+  const CHROMELESS_PAGE_PATHS = new Set(['/auth.html', '/login.html', '/signup.html', '/auth-redirect.html']);
   const ICONS = {
     search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>',
     mapPin: '<path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/>',
@@ -166,6 +167,68 @@
   };
 
   const SESSION_ROLE_KEY = 'connect-pharma-role';
+  const THEME_KEY = 'cp_theme';
+  const localRolePreviewEnabled = true;
+
+  const THEME_TOGGLE_SVG = `
+    <svg class="theme-icon theme-icon-moon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79Z"/></svg>
+    <svg class="theme-icon theme-icon-sun" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>`;
+  const themeToggleButton = (extraClass = '') =>
+    `<button class="theme-toggle${extraClass ? ` ${extraClass}` : ''}" type="button" aria-label="Switch to dark theme">${THEME_TOGGLE_SVG}</button>`;
+
+  function currentTheme() {
+    try {
+      return localStorage.getItem(THEME_KEY) === 'dark' ? 'dark' : 'light';
+    } catch {
+      return 'light';
+    }
+  }
+
+  function syncThemeButtons() {
+    const isDark = currentTheme() === 'dark';
+    document.querySelectorAll('.theme-toggle').forEach((button) => {
+      button.setAttribute('aria-label', isDark ? 'Switch to light theme' : 'Switch to dark theme');
+    });
+  }
+
+  document.addEventListener('click', (event) => {
+    const button = event.target.closest('.theme-toggle');
+    if (!button) return;
+    event.preventDefault();
+    const next = currentTheme() === 'dark' ? 'light' : 'dark';
+    try {
+      localStorage.setItem(THEME_KEY, next);
+    } catch {
+      // storage unavailable; theme still applies for this page view
+    }
+    document.documentElement.setAttribute('data-theme', next);
+    syncThemeButtons();
+  });
+
+  document.addEventListener('click', (event) => {
+    if (event.target.closest('.role-preview')) return;
+    document.querySelectorAll('.role-preview-menu:not([hidden])').forEach((menu) => {
+      menu.hidden = true;
+      menu.previousElementSibling.setAttribute('aria-expanded', 'false');
+    });
+  });
+  document.addEventListener('click', (event) => {
+    const header = document.getElementById('site-header');
+    const nav = header && header.querySelector('#primary-navigation');
+    const toggle = header && header.querySelector('.nav-toggle');
+    if (!nav || !toggle || !nav.classList.contains('is-open') || header.contains(event.target)) return;
+    nav.classList.remove('is-open');
+    toggle.setAttribute('aria-expanded', 'false');
+    toggle.setAttribute('aria-label', 'Open navigation menu');
+  });
+  document.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape') return;
+    document.querySelectorAll('.role-preview-menu:not([hidden])').forEach((menu) => {
+      menu.hidden = true;
+      menu.previousElementSibling.setAttribute('aria-expanded', 'false');
+      menu.previousElementSibling.focus();
+    });
+  });
 
   window.dashboardForRole = (role) => DASHBOARD_BY_ROLE[role] || null;
   window.cacheSessionRole = (role) => {
@@ -213,15 +276,33 @@
   function demoNavigationHref(role, href) {
     const view = DEMO_VIEW_BY_ROLE[role]?.[href];
     if (!view) return href;
-    const url = new URL('/demo.html', location.origin);
+    const url = new URL('/preview.html', location.origin);
     url.searchParams.set('role', role);
     url.searchParams.set('view', view);
     return `${url.pathname}${url.search}`;
   }
 
+  function localRolePreviewMenuMarkup() {
+    return `<div id="local-preview-slot" class="role-preview"${localRolePreviewEnabled ? '' : ' hidden'}>
+      <button class="role-preview-trigger" type="button" aria-label="Open local preview roles" aria-expanded="false" aria-controls="local-preview-menu">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="8" r="4"/><path d="M4.5 21a7.5 7.5 0 0 1 15 0"/></svg>
+      </button>
+      <div class="role-preview-menu" id="local-preview-menu" role="group" aria-label="Local preview roles" hidden>
+        <span class="role-preview-label">Local Preview</span>
+        <a href="/preview/admin">Admin</a>
+        <a href="/preview/retailer">Retailer</a>
+        <a href="/preview/distributor">Dealer</a>
+      </div>
+    </div>`;
+  }
+
   function renderChrome(user = null, isDemoPreview = false) {
     const header = document.getElementById('site-header');
-    if (header) {
+    if (header && CHROMELESS_PAGE_PATHS.has(currentPagePath())) {
+      header.hidden = true;
+      header.innerHTML = '';
+    }
+    if (header && !header.hidden) {
       const role = user && Object.prototype.hasOwnProperty.call(DASHBOARD_BY_ROLE, user.role)
         ? user.role
         : null;
@@ -235,9 +316,12 @@
           const href = link.getAttribute('href');
           const linkedView = href && new URL(href, location.origin).searchParams.get('view');
           const currentView = new URLSearchParams(location.search).get('view') || 'overview';
-          link.classList.toggle('active', isDemoPreview && linkedView
+          const active = isDemoPreview && linkedView
             ? linkedView === currentView
-            : isActive(href));
+            : isActive(href);
+          link.classList.toggle('active', active);
+          if (active) link.setAttribute('aria-current', 'page');
+          else link.removeAttribute('aria-current');
         });
       } else {
         const authenticated = Boolean(role);
@@ -258,19 +342,21 @@
               <svg class="menu-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"></path></svg>
               <svg class="close-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"></path></svg>
             </button>
+            ${themeToggleButton('theme-toggle-bar')}
             <nav id="primary-navigation" class="main-nav" aria-label="Main navigation">
               ${navItems.map(([label, originalHref]) => {
                 const href = isDemoPreview ? demoNavigationHref(role, originalHref) : originalHref;
                 const linkedView = isDemoPreview ? new URL(href, location.origin).searchParams.get('view') : null;
                 const currentView = new URLSearchParams(location.search).get('view') || 'overview';
                 const active = linkedView ? linkedView === currentView : isActive(href);
-                return `<a href="${href}" class="${active ? 'active' : ''}">${iconMarkup(NAV_ICONS[label], 'nav-icon')}<span>${label}</span></a>`;
+                const currentAttribute = active ? ' aria-current="page"' : '';
+                return `<a href="${href}" class="${active ? 'active' : ''}"${currentAttribute}>${iconMarkup(NAV_ICONS[label], 'nav-icon')}<span>${label}</span></a>`;
               }).join('')}
               ${isDemoPreview
-                ? `<a class="sign-out" href="/index.html#role-previews">${iconMarkup('logOut', 'nav-icon')}<span>Exit preview</span></a>`
+                ? `<a class="sign-out" href="/index.html"><span>Exit preview</span></a>${localRolePreviewMenuMarkup()}${themeToggleButton()}`
                 : authenticated
-                ? `<button class="sign-out" type="button">${iconMarkup('logOut', 'nav-icon')}<span>Sign out</span></button>`
-                : `<div class="nav-auth-actions"><a href="/login.html?mode=signup">${iconMarkup('userPlus', 'nav-icon')}<span>Create account</span></a><a href="/login.html">${iconMarkup('logIn', 'nav-icon')}<span>Sign in</span></a></div>`}
+                ? `<button class="sign-out" type="button"><span>Sign out</span></button>${localRolePreviewMenuMarkup()}${themeToggleButton()}`
+                : `<div class="nav-auth-actions">${themeToggleButton()}${localRolePreviewMenuMarkup()}<a href="/login.html?mode=signup"><span>Create account</span></a><a href="/login.html"><span>Sign in</span></a></div>`}
             </nav>
           </div>`;
         const nav = header.querySelector('#primary-navigation');
@@ -290,6 +376,14 @@
           if (event.key === 'Escape' && nav.classList.contains('is-open')) closeMenu();
         });
         nav.addEventListener('click', (event) => {
+          const previewTrigger = event.target.closest('.role-preview-trigger');
+          if (previewTrigger) {
+            const menu = previewTrigger.nextElementSibling;
+            const isOpening = menu.hidden;
+            menu.hidden = !isOpening;
+            previewTrigger.setAttribute('aria-expanded', String(isOpening));
+            return;
+          }
           if (event.target.closest('a')) closeMenu();
         });
         nav.addEventListener('keydown', (event) => {
@@ -330,7 +424,7 @@
               <p class="footer-brand-name">THE CONNECT PHARMA</p>
               <p class="footer-tagline">Connecting Pharmaceutical Businesses</p>
               <p class="footer-brand-statement">Connecting the entire pharmaceutical business ecosystem through one platform.</p>
-              <p class="footer-compliance-note">For B2B pharmaceutical businesses. Email verification does not replace business-credential review or statutory requirements.</p>
+              <p class="footer-compliance-note">For B2B pharmaceutical businesses. Account approval does not replace business-credential review or statutory requirements.</p>
             </div>
             <address class="footer-links not-italic">
               <h2>Company</h2>
@@ -397,7 +491,7 @@
         }
         const result = await response.json().catch(() => ({}));
         const configHint = response.status === 503 && result.error === 'Authentication is not configured.'
-          ? ' Add CLERK_SECRET_KEY and NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY to .env.local, then restart the server.'
+          ? ' Configure JWT_SECRET (or SESSION_SECRET) in the server environment, then restart or redeploy.'
           : '';
         throw new Error(`${result.error || `Account verification failed (${response.status}).`}${configHint}`);
       }
@@ -487,7 +581,8 @@
     return Number.isNaN(d.getTime()) ? String(value) : d.toLocaleString();
   };
 
-  function boot() {
+  async function boot() {
+    syncThemeButtons();
     renderPageHeadingIcon();
     const contactForm = document.getElementById('contact-form');
     const contactStatus = document.getElementById('contact-form-status');
@@ -530,14 +625,14 @@
         contactStatus.hidden = false;
       });
     }
-    const publicDemoPage = document.body.dataset.publicDemo === 'true';
-    const requestedDemoRole = new URLSearchParams(location.search).get('role');
-    const demoRole = publicDemoPage && Object.prototype.hasOwnProperty.call(DASHBOARD_BY_ROLE, requestedDemoRole)
-      ? requestedDemoRole
+    const publicRolePreviewPage = document.body.dataset.rolePreview === 'true';
+    const requestedPreviewRole = new URLSearchParams(location.search).get('role');
+    const previewRole = publicRolePreviewPage && Object.prototype.hasOwnProperty.call(DASHBOARD_BY_ROLE, requestedPreviewRole)
+      ? requestedPreviewRole
       : null;
-    const user = publicDemoPage ? (demoRole ? { role: demoRole } : null) : cachedSessionUser();
-    renderChrome(user, Boolean(demoRole));
-    if (!publicDemoPage) protectPage(user);
+    const user = publicRolePreviewPage ? (previewRole ? { role: previewRole } : null) : cachedSessionUser();
+    renderChrome(user, Boolean(previewRole));
+    if (!publicRolePreviewPage) protectPage(user);
   }
 
   // app.js is loaded at the end of <body>, so the chrome elements are already

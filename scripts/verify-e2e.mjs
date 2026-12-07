@@ -5,11 +5,14 @@
 //   → retailer login → live search → submit enquiry → both sides see it
 // Cleans up all test data afterwards.
 //
-// Usage: node scripts/verify-e2e.mjs [baseUrl]   (default http://localhost:4000)
+// Usage: node scripts/verify-e2e.mjs [baseUrl]
 
 import { createSql } from './db.mjs';
 
-const BASE = process.argv[2] || 'http://localhost:4000';
+const BASE = process.argv[2] || process.env.PLAYWRIGHT_BASE_URL;
+if (!BASE) {
+  throw new Error('Set PLAYWRIGHT_BASE_URL or pass the production/local base URL as the first argument.');
+}
 const sql = createSql();
 const stamp = Date.now();
 const supplierEmail = `e2e-supplier-${stamp}@example.com`;

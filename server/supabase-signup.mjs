@@ -16,18 +16,17 @@ export async function signupSupabaseUser({
   apiKey,
   email,
   password,
-  fullName,
   phone,
   redirectTo,
   fetchImpl = fetch
 }) {
-  if (!baseUrl || !apiKey || !email || !password || !fullName || !redirectTo) {
+  if (!baseUrl || !apiKey || !email || !password || !redirectTo) {
     throw new Error('Supabase sign-up configuration is incomplete.');
   }
 
   const url = new URL('/auth/v1/signup', baseUrl);
   url.searchParams.set('redirect_to', redirectTo);
-  const metadata = { full_name: fullName };
+  const metadata = {};
   if (phone) metadata.phone = phone;
 
   const response = await fetchImpl(url, {

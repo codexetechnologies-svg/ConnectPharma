@@ -44,10 +44,11 @@ export function validatePassword(password) {
 }
 
 export function validateSignupInput({ fullName, email, password, role }) {
-  const name = typeof fullName === 'string' ? fullName.trim().replace(/\s+/g, ' ') : '';
+  const hasName = fullName !== undefined && fullName !== null;
+  const name = typeof fullName === 'string' ? fullName.trim().replace(/\s+/g, ' ') : null;
   const normalizedEmail = normalizeEmail(email);
   const passwordCheck = validatePassword(password);
-  if (name.length < 2 || name.length > 120) {
+  if (hasName && (typeof fullName !== 'string' || name.length < 2 || name.length > 120)) {
     return { ok: false, error: 'Full name must be 2–120 characters.' };
   }
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail) || normalizedEmail.length > 320) {
@@ -124,19 +125,16 @@ export function setSessionCookie(res, token, env = process.env) {
 }
 
 export function clearSessionCookie(res, env = process.env) {
-  const { maxAge, ...options } = sessionCookieOptions(env);
-  res.clearCookie(SESSION_COOKIE, { ...options, maxAge: 0 });
+  res.clearCookie(SESSION_COOKIE, { ...sessionCookieOptions(env), maxAge: 0 });
 }
 
 // Never leak password_hash (or any future credential column) to clients.
 export function publicUser(user) {
   if (!user) return null;
-  const {
-    password_hash: _passwordHash,
-    passwordHash: _passwordHashCamel,
-    session_version: _sessionVersion,
-    ...safe
-  } = user;
+  const safe = { ...user };
+  delete safe.password_hash;
+  delete safe.passwordHash;
+  delete safe.session_version;
   return safe;
 }
 

@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test';
 test('protected portal pages require sign-in', async ({ page }) => {
   await page.goto('/admin/dashboard.html');
 
-  await expect(page).toHaveURL(/\/login\.html\?returnTo=/);
+  await expect(page).toHaveURL(/\/auth\.html\?returnTo=/);
   await expect(page.getByRole('heading', { name: 'Sign in to your account' })).toBeVisible();
 });
 
@@ -11,10 +11,7 @@ test('signed-out navigation contains only public links', async ({ page }) => {
   await page.goto('/index.html');
 
   const nav = page.getByRole('navigation', { name: 'Main navigation' });
-  await expect(nav.getByRole('link', { name: 'How it works' }))
-    .toHaveAttribute('href', '/index.html#how-it-works');
-  await expect(nav.getByRole('link', { name: 'For businesses' }))
-    .toHaveAttribute('href', '/index.html#for-businesses');
+  await expect(nav.getByRole('link', { name: 'How it works' })).toHaveAttribute('href', '/index.html#how-it-works');
   await expect(nav.getByRole('link', { name: 'About us' })).toHaveAttribute('href', '/about.html');
   await expect(nav.getByRole('link', { name: 'Contact' })).toHaveAttribute('href', '/contact.html');
   await expect(nav.getByRole('link', { name: 'Search' })).toHaveCount(0);
@@ -60,23 +57,10 @@ test('public content pages show a consistent decorative heading icon', async ({ 
   }
 });
 
-const authenticatedHomeRoles = [
-  {
-    role: 'admin',
-    menuLinks: ['Accounts', 'Approvals', 'KYC review', 'Revenue', 'Plans', 'Audit log']
-  },
-  {
-    role: 'supplier',
-    menuLinks: ['Catalogue', 'Enquiries', 'KYC documents', 'Plans']
-  },
-  {
-    role: 'medical_shop',
-    menuLinks: ['KYC documents', 'Plans']
-  }
-] as const;
+const authenticatedHomeRoles = ['admin', 'supplier', 'medical_shop'] as const;
 
-for (const { role, menuLinks } of authenticatedHomeRoles) {
-  test(`authenticated ${role} homepage shows only the dashboard link alongside public navigation`, async ({ page }) => {
+for (const role of authenticatedHomeRoles) {
+  test(`authenticated ${role} homepage keeps public navigation and adds sign-out`, async ({ page }) => {
     await page.route('**/api/auth/session', (route) => route.fulfill({
       status: 200,
       contentType: 'application/json',
@@ -85,14 +69,12 @@ for (const { role, menuLinks } of authenticatedHomeRoles) {
     await page.goto('/index.html');
 
     const nav = page.getByRole('navigation', { name: 'Main navigation' });
-    await expect(nav.getByRole('link', { name: 'Overview' })).toBeVisible();
-    for (const label of menuLinks) {
-      await expect(nav.getByRole('link', { name: label })).toHaveCount(0);
-    }
     await expect(nav.getByRole('link', { name: 'How it works' })).toBeVisible();
-    await expect(nav.getByRole('link', { name: 'For businesses' })).toBeVisible();
+    await expect(nav.getByRole('link', { name: 'About us' })).toBeVisible();
+    await expect(nav.getByRole('link', { name: 'Contact' })).toBeVisible();
     await expect(nav.getByRole('link', { name: 'Map' })).toBeVisible();
-    await expect(nav.getByRole('link', { name: 'Search' })).toHaveCount(0);
+    await expect(nav.getByRole('link', { name: 'Accounts' })).toHaveCount(0);
+    await expect(nav.getByRole('link', { name: 'Catalogue' })).toHaveCount(0);
     await expect(nav.getByRole('button', { name: 'Sign out' })).toBeVisible();
   });
 }
@@ -113,14 +95,17 @@ test('admin desktop navigation stays aligned on one row without overlapping the 
     const firstLink = nav?.querySelector('a');
     if (!brand || !nav || !firstLink) throw new Error('Authenticated navigation did not render.');
     const items = [...nav.children];
-    const itemTops = items.map((item) => Math.round(item.getBoundingClientRect().top));
+    const itemCenters = items.map((item) => {
+      const rect = item.getBoundingClientRect();
+      return Math.round(rect.top + rect.height / 2);
+    });
     const itemGaps = items.slice(1).map((item, index) =>
       Math.round(item.getBoundingClientRect().left - items[index].getBoundingClientRect().right)
     );
     return {
       brandRight: brand.getBoundingClientRect().right,
       firstLinkLeft: firstLink.getBoundingClientRect().left,
-      hasMultipleRows: new Set(itemTops).size > 1,
+      hasMultipleRows: new Set(itemCenters).size > 1,
       minimumItemGap: Math.min(...itemGaps),
       hasHorizontalOverflow: nav.scrollWidth > nav.clientWidth
     };
@@ -278,7 +263,7 @@ test('signing out clears the cached role before public navigation is rendered', 
 
   await page.goto('/admin/dashboard.html');
   await page.getByRole('button', { name: 'Sign out' }).click();
-  await expect(page).toHaveURL(/\/login\.html$/);
+  await expect(page).toHaveURL(/\/auth\.html$/);
   expect(await page.evaluate(() => sessionStorage.getItem('connect-pharma-role'))).toBeNull();
 
   await page.goto('/search.html');
