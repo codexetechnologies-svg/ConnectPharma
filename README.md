@@ -30,7 +30,7 @@ npm run dev
 npm run test:e2e
 ```
 
-Sample-only public portal demos are available at `/preview/admin`, `/preview/distributor`, and `/preview/retailer` locally and after deployment. Cloudflare Workers static-asset deployments use the rewrites in `public/_redirects` to serve the preview page at those role URLs.
+Sample-only public portal demos are available locally and after deployment. The role chooser uses `/preview?role=admin`, `/preview?role=supplier`, and `/preview?role=medical_shop` so Cloudflare serves each role without relying on clean-path rewrites.
 
 `npm run typecheck` runs the TypeScript check. Keep `.env.local` private and never reuse a local secret in production.
 

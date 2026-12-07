@@ -289,9 +289,9 @@
       </button>
       <div class="role-preview-menu" id="local-preview-menu" role="group" aria-label="Local preview roles" hidden>
         <span class="role-preview-label">Local Preview</span>
-        <a href="/preview/admin">Admin</a>
-        <a href="/preview/retailer">Retailer</a>
-        <a href="/preview/distributor">Dealer</a>
+        <a href="/preview?role=admin">Admin</a>
+        <a href="/preview?role=medical_shop">Retailer</a>
+        <a href="/preview?role=supplier">Dealer</a>
       </div>
     </div>`;
   }

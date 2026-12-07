@@ -3,13 +3,22 @@ import { expect, test } from '@playwright/test';
 test('preview root acts as a role chooser while unknown roles show an error', async ({ page }) => {
   await page.goto('/preview');
 
-  await expect(page.getByRole('navigation', { name: 'Choose a preview role' }).getByRole('link'))
+  const chooser = page.getByRole('navigation', { name: 'Choose a preview role' });
+  await expect(chooser.getByRole('link'))
     .toHaveText(['Admin', 'Dealer', 'Retailer']);
   await expect(page.getByRole('alert')).toBeHidden();
 
-  await page.getByRole('navigation', { name: 'Choose a preview role' })
-    .getByRole('link', { name: 'Admin' }).click();
-  await expect(page.getByRole('heading', { name: 'Platform overview' })).toBeVisible();
+  for (const [label, role, heading] of [
+    ['Admin', 'admin', 'Platform overview'],
+    ['Dealer', 'supplier', 'Distributor dashboard'],
+    ['Retailer', 'medical_shop', 'Retailer dashboard']
+  ]) {
+    await page.goto('/preview');
+    await page.getByRole('navigation', { name: 'Choose a preview role' })
+      .getByRole('link', { name: label }).click();
+    await expect(page).toHaveURL(new RegExp(`/preview\\?role=${role}$`));
+    await expect(page.getByRole('heading', { name: heading })).toBeVisible();
+  }
 
   await page.goto('/preview.html?role=unknown');
   await expect(page.getByRole('alert')).toBeVisible();
@@ -20,7 +29,7 @@ test('admin preview supports sample approval and KYC review without API access',
   page.on('request', (request) => {
     if (new URL(request.url()).pathname.startsWith('/api/')) apiRequests.push(request.url());
   });
-  await page.goto('/preview/admin');
+  await page.goto('/preview?role=admin');
 
   await page.locator('#primary-navigation').getByRole('link', { name: 'Approvals', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Pending account approvals' })).toBeVisible();
@@ -38,7 +47,7 @@ test('distributor preview supports catalogue and enquiry workflows without API a
   page.on('request', (request) => {
     if (new URL(request.url()).pathname.startsWith('/api/')) apiRequests.push(request.url());
   });
-  await page.goto('/preview/distributor');
+  await page.goto('/preview?role=supplier');
 
   const portalNav = page.locator('#primary-navigation');
   for (const label of ['Overview', 'Catalogue', 'Enquiries', 'KYC documents', 'Plans', 'Search', 'Map']) {
@@ -63,7 +72,7 @@ test('retailer preview supports search, comparison, and enquiry without API acce
   page.on('request', (request) => {
     if (new URL(request.url()).pathname.startsWith('/api/')) apiRequests.push(request.url());
   });
-  await page.goto('/preview/retailer');
+  await page.goto('/preview?role=medical_shop');
 
   await page.locator('#primary-navigation').getByRole('link', { name: 'Search', exact: true }).click();
   await page.locator('[data-demo-form="retailer-search"] input[name="query"]').fill('Telmisartan');

@@ -7,13 +7,22 @@ test('local navbar offers all role previews without signing in', async ({ page }
   await expect(trigger).toBeVisible();
   await trigger.click();
 
-  const menu = page.getByRole('group', { name: 'Local preview roles' });
-  await expect(menu.getByRole('link')).toHaveText(['Admin', 'Retailer', 'Dealer']);
-  await menu.getByRole('link', { name: 'Admin', exact: true }).click();
+  await expect(page.getByRole('group', { name: 'Local preview roles' }).getByRole('link'))
+    .toHaveText(['Admin', 'Retailer', 'Dealer']);
 
-  await expect(page).toHaveURL(/\/preview\.html\?role=admin$/);
-  await expect(page.getByRole('heading', { name: 'Platform overview' })).toBeVisible();
-  await expect(page.getByRole('note')).toContainText('Local Preview');
+  for (const [label, role, heading] of [
+    ['Admin', 'admin', 'Platform overview'],
+    ['Retailer', 'medical_shop', 'Retailer dashboard'],
+    ['Dealer', 'supplier', 'Distributor dashboard']
+  ]) {
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Open local preview roles' }).click();
+    await page.getByRole('group', { name: 'Local preview roles' })
+      .getByRole('link', { name: label, exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(`/preview\\?role=${role}$`));
+    await expect(page.getByRole('heading', { name: heading })).toBeVisible();
+    await expect(page.getByRole('note')).toContainText('Local Preview');
+  }
 });
 
 test('all preview portals work with database APIs unavailable', async ({ page }) => {
