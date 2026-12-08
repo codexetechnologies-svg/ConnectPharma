@@ -442,9 +442,14 @@ html[data-nav-auth="authenticated"] .cp-nav-auth-guest { display: none; }
   font-size: .75rem; font-weight: 700; text-transform: uppercase;
   letter-spacing: .14em; color: var(--muted); margin: 0 0 .5rem;
 }
-.page-title { font-size: 1.875rem; font-weight: 800; color: var(--brand-ink); margin: 0; letter-spacing: -.02em; }
-.page-title-icon { display: inline-block; width: 1.3rem; height: 1.3rem; margin-right: .55rem; color: var(--emerald-dark); vertical-align: -.16em; }
-@media (min-width: 640px) { .page-title { font-size: 2.25rem; } }
+.page-title {
+  font-size: clamp(1.5rem, 2.4vw, 1.875rem);
+  font-weight: 800; line-height: 1.15; color: var(--brand-ink); margin: 0; letter-spacing: -.02em;
+}
+.page-title-icon {
+  display: inline-block; width: 1.1em; height: 1.1em; margin-right: .45em;
+  color: var(--emerald-dark); vertical-align: -.2em;
+}
 .page-description { margin-top: .5rem; color: var(--muted); font-size: .875rem; max-width: 48rem; }
 
 .card {
@@ -1840,7 +1845,7 @@ table.data-table tbody tr:hover { background: var(--surface-2); }
   max-width: 17ch;
   margin: 0;
   color: var(--cp-about-ink);
-  font-size: clamp(2.35rem, 5vw, 4.25rem);
+  font-size: clamp(2rem, 4vw, 3rem);
   font-weight: 750;
   letter-spacing: -.045em;
   line-height: 1.04;

@@ -54,6 +54,15 @@ test('public content pages show a consistent decorative heading icon', async ({ 
     await page.goto(path);
     await expect(page.locator('main .page-title-icon'), path).toBeVisible();
     await expect(page.locator('main .page-title-icon'), path).toHaveAttribute('aria-hidden', 'true');
+    const dimensions = await page.locator('main .page-title-icon').evaluate((icon) => {
+      const heading = icon.closest('h1, h2');
+      return {
+        titleFontSize: heading ? Number.parseFloat(getComputedStyle(heading).fontSize) : 0,
+        iconWidth: Number.parseFloat(getComputedStyle(icon).width)
+      };
+    });
+    expect(dimensions.titleFontSize, path).toBeLessThanOrEqual(48);
+    expect(dimensions.iconWidth, path).toBeGreaterThanOrEqual(dimensions.titleFontSize);
   }
 });
 
