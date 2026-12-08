@@ -33,6 +33,14 @@ body {
   margin: 0;
   font-family: 'Inter Variable', Inter, system-ui, -apple-system, 'Segoe UI', sans-serif;
   background: var(--bg);
+}
+body, body * {
+  -webkit-user-select: none;
+  user-select: none;
+}
+input, textarea, select, [contenteditable="true"], [role="textbox"] {
+  -webkit-user-select: text;
+  user-select: text;
   color: var(--text);
   line-height: 1.5;
 }

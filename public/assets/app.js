@@ -137,6 +137,29 @@
     ]
   };
   const SESSION_ROLE_KEY = 'connect-pharma-role';
+  const EDITABLE_SELECTOR = 'input, textarea, select, [contenteditable="true"], [role="textbox"]';
+
+  function isEditableTarget(target) {
+    return target instanceof Element && Boolean(target.closest(EDITABLE_SELECTOR));
+  }
+
+  document.addEventListener('contextmenu', (event) => {
+    if (!isEditableTarget(event.target)) event.preventDefault();
+  }, true);
+
+  document.addEventListener('copy', (event) => {
+    if (!isEditableTarget(event.target)) event.preventDefault();
+  }, true);
+
+  document.addEventListener('keydown', (event) => {
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'c' && !isEditableTarget(event.target)) {
+      event.preventDefault();
+    }
+  }, true);
+
+  document.addEventListener('dragstart', (event) => {
+    if (!isEditableTarget(event.target)) event.preventDefault();
+  }, true);
 
   document.addEventListener('click', (event) => {
     const header = document.getElementById('site-header');

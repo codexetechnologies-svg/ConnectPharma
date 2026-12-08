@@ -87,6 +87,29 @@ test('password field stays visible before role selection in both auth modes', as
   }
 });
 
+test('site-wide copy deterrent blocks casual copying but keeps form fields selectable', async ({ page }) => {
+  await page.goto('/index.html');
+  const content = page.locator('main h1');
+  await expect(content).toHaveCSS('user-select', 'none');
+
+  const copyBlocked = await content.evaluate((element) => {
+    const event = new ClipboardEvent('copy', { bubbles: true, cancelable: true });
+    element.dispatchEvent(event);
+    return event.defaultPrevented;
+  });
+  expect(copyBlocked).toBe(true);
+
+  const contextMenuBlocked = await content.evaluate((element) => {
+    const event = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
+    element.dispatchEvent(event);
+    return event.defaultPrevented;
+  });
+  expect(contextMenuBlocked).toBe(true);
+
+  await page.goto('/auth.html');
+  await expect(page.locator('#auth-email')).toHaveCSS('user-select', 'text');
+});
+
 test('role preview pages are no longer available', async ({ request }) => {
   for (const route of [
     '/preview',
