@@ -57,9 +57,6 @@ app.use(express.json({
 
 const PORT = Number(process.env.PORT || 4000);
 const WEB_DIR = join(__dirname, '..', 'public');
-// Role previews are sample-only public routes. Keep them enabled in every
-// environment so local and hosted deployments expose the same UI.
-const localRolePreviewEnabled = true;
 const hasUpstashConfig = Boolean(process.env.UPSTASH_REDIS_REST_URL && process.env.UPSTASH_REDIS_REST_TOKEN);
 const JWT_SECRET = getJwtSecret();
 const hasJwtConfig = Boolean(JWT_SECRET);
@@ -501,15 +498,13 @@ function requireSameOrigin(req, res, next) {
 
 app.use('/api', apiRateLimit);
 const PUBLIC_API_PATHS = new Set([
-  '/health', '/config', '/public-config',
-  '/local-preview-config', '/local-preview-page'
+  '/health', '/config', '/public-config'
 ]);
 app.use('/api', (req, res, next) => {
   // Surface a clear configuration error instead of a generic 500 when the
   // deployment is missing DATABASE_URL.
   // Public config/health routes stay reachable so the frontend can still boot.
-  const isPublicRoute = PUBLIC_API_PATHS.has(req.path)
-    || req.path.startsWith('/local-preview/');
+  const isPublicRoute = PUBLIC_API_PATHS.has(req.path);
   if (!databaseUrl && !isPublicRoute) {
     return res.status(503).json({
       error: 'Database is not configured on this deployment. Set DATABASE_URL in the hosting environment and redeploy.',
@@ -2138,36 +2133,6 @@ app.get('/about', (req, res, next) => {
     if (error && !res.headersSent) next(error);
   });
 });
-
-app.get('/api/local-preview-config', (_req, res) => {
-  res.setHeader('Cache-Control', 'no-store');
-  res.json({ enabled: localRolePreviewEnabled });
-});
-
-function serveLocalPreviewPage(_req, res, next) {
-  if (!localRolePreviewEnabled) return res.sendStatus(404);
-  res.setHeader('Cache-Control', 'public, max-age=0, must-revalidate');
-  res.sendFile(join(WEB_DIR, 'preview.html'), (error) => {
-    if (error && !res.headersSent) next(error);
-  });
-}
-
-app.get(['/api/local-preview-page', '/preview', '/preview.html'], serveLocalPreviewPage);
-
-function redirectToLocalRolePreview(req, res) {
-  if (!localRolePreviewEnabled) return res.sendStatus(404);
-  const role = {
-    admin: 'admin',
-    retailer: 'medical_shop',
-    distributor: 'supplier',
-    supplier: 'supplier',
-    'medical-shop': 'medical_shop'
-  }[req.params.role];
-  if (!role) return res.sendStatus(404);
-  res.redirect(302, `/preview.html?role=${role}`);
-}
-
-app.get(['/api/local-preview/:role', '/preview/:role'], redirectToLocalRolePreview);
 
 // Bare portal roots redirect to each role's dashboard so /admin, /supplier,
 // and /medical-shop work both locally and on Vercel (mirrors vercel.json).

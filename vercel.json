@@ -69,18 +69,6 @@
   ],
   "rewrites": [
     {
-      "source": "/preview",
-      "destination": "/api/local-preview-page"
-    },
-    {
-      "source": "/preview.html",
-      "destination": "/api/local-preview-page"
-    },
-    {
-      "source": "/preview/:role",
-      "destination": "/api/local-preview/:role"
-    },
-    {
       "source": "/api/:path*",
       "destination": "/api/[[...path]]"
     }

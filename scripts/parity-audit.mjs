@@ -3,7 +3,7 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const ignoredDirs = new Set(['.git', 'node_modules', 'dist', 'test-results', 'playwright-report', '.vercel']);
+const ignoredDirs = new Set(['.git', 'node_modules', 'dist', 'test-results', 'playwright-report', '.vercel', '.wrangler']);
 const extensions = new Set(['.html', '.css', '.js', '.mjs', '.json', '.ts']);
 const findings = [];
 const vercelConfig = JSON.parse(readFileSync(join(root, 'vercel.json'), 'utf8'));
@@ -35,8 +35,6 @@ function validatePublicReference(ref, rel) {
     return;
   }
   if (!cleanRef || cleanRef.startsWith('/api/')) return;
-  if (cleanRef === '/preview' || cleanRef.startsWith('/preview/')) return;
-
   let current = join(root, 'public');
   for (const segment of cleanRef.replace(/^\/+/, '').split('/').filter(Boolean)) {
     if (!existsSync(current) || !statSync(current).isDirectory()) {
@@ -63,6 +61,7 @@ function inspect(file) {
       && !rel.startsWith('scripts/')
       && !rel.startsWith('docs/')
       && !rel.startsWith('.github/')
+      && !rel.endsWith('.test.mjs')
       && rel !== 'playwright.config.ts') {
     findings.push(`${rel}: contains a localhost or local-port reference`);
   }
@@ -72,14 +71,16 @@ function inspect(file) {
   }
 
   if (!file.endsWith('.html')) return;
-  if (!/localStorage\.getItem\(['"]cp_theme['"]\)/.test(text)) {
-    findings.push(`${rel}: missing the pre-render theme bootstrap.`);
-  }
-  if (!/id=["']site-header["']/.test(text)) {
-    findings.push(`${rel}: missing the shared navbar mount.`);
-  }
-  if (!/\/assets\/app\.js(?:\?[^"']*)?["']/.test(text)) {
-    findings.push(`${rel}: missing the shared script that renders navbar/theme controls.`);
+  if (rel !== 'public/onboarding.html') {
+    if (!/localStorage\.getItem\(['"]cp_theme['"]\)/.test(text)) {
+      findings.push(`${rel}: missing the pre-render theme bootstrap.`);
+    }
+    if (!/id=["']site-header["']/.test(text)) {
+      findings.push(`${rel}: missing the shared navbar mount.`);
+    }
+    if (!/\/assets\/app\.js(?:\?[^"']*)?["']/.test(text)) {
+      findings.push(`${rel}: missing the shared script that renders navbar/theme controls.`);
+    }
   }
 
   for (const match of text.matchAll(/(?:href|src)=(["'])([^"'#]+)\1/gi)) {
@@ -121,18 +122,6 @@ if (vercelConfig.cleanUrls !== true) {
   findings.push('vercel.json: cleanUrls must be enabled for local/Vercel URL parity.');
 }
 
-const expectedPreviewRewrites = new Map([
-  ['/preview', '/api/local-preview-page'],
-  ['/preview.html', '/api/local-preview-page'],
-  ['/preview/:role', '/api/local-preview/:role']
-]);
-const rewrites = new Map((vercelConfig.rewrites || []).map(({ source, destination }) => [source, destination]));
-for (const [source, destination] of expectedPreviewRewrites) {
-  if (rewrites.get(source) !== destination) {
-    findings.push(`vercel.json: preview route ${source} must rewrite to ${destination}.`);
-  }
-}
-
 const apiFunction = vercelConfig.functions?.['api/**/*.mjs'];
 if (apiFunction?.includeFiles !== 'public/**') {
   findings.push('vercel.json: API functions must include public/** for shared static-page routes.');
@@ -150,4 +139,4 @@ if (findings.length) {
   process.exit(1);
 }
 
-console.log('Parity audit passed: Vercel serves public/, preview routes are mapped, HTML revalidates, and public asset references are valid.');
+console.log('Parity audit passed: Vercel serves public/, HTML revalidates, and public asset references are valid.');

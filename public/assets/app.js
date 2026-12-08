@@ -10,7 +10,7 @@
     ['Contact', '/contact.html'],
     ['Map', '/map.html']
   ];
-  const HOME_NAV_PATHS = new Set(['/', '/index.html', '/about.html', '/contact.html', '/map.html', '/preview.html']);
+  const HOME_NAV_PATHS = new Set(['/', '/index.html', '/about.html', '/contact.html', '/map.html']);
   const CHROMELESS_PAGE_PATHS = new Set(['/auth.html', '/login.html', '/signup.html', '/auth-redirect.html']);
   const ICONS = {
     search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>',
@@ -136,39 +136,8 @@
       ['Plans', '/subscription-plans.html']
     ]
   };
-  const DEMO_VIEW_BY_ROLE = {
-    admin: {
-      '/admin/dashboard.html': 'overview',
-      '/admin/accounts.html': 'accounts',
-      '/admin/approvals.html': 'approvals',
-      '/admin/kyc.html': 'kyc',
-      '/admin/revenue.html': 'revenue',
-      '/admin/subscriptions.html': 'plans',
-      '/admin/audit.html': 'audit',
-      '/search.html': 'search',
-      '/map.html': 'coverage'
-    },
-    supplier: {
-      '/supplier/dashboard.html': 'overview',
-      '/supplier/catalogue.html': 'catalogue',
-      '/supplier/enquiries.html': 'enquiries',
-      '/kyc.html': 'kyc',
-      '/subscription-plans.html': 'plans',
-      '/search.html': 'search',
-      '/map.html': 'coverage'
-    },
-    medical_shop: {
-      '/medical-shop/dashboard.html': 'overview',
-      '/kyc.html': 'kyc',
-      '/subscription-plans.html': 'plans',
-      '/search.html': 'search',
-      '/map.html': 'coverage'
-    }
-  };
-
   const SESSION_ROLE_KEY = 'connect-pharma-role';
   const THEME_KEY = 'cp_theme';
-  const localRolePreviewEnabled = true;
 
   const THEME_TOGGLE_SVG = `
     <svg class="theme-icon theme-icon-moon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79Z"/></svg>
@@ -206,13 +175,6 @@
   });
 
   document.addEventListener('click', (event) => {
-    if (event.target.closest('.role-preview')) return;
-    document.querySelectorAll('.role-preview-menu:not([hidden])').forEach((menu) => {
-      menu.hidden = true;
-      menu.previousElementSibling.setAttribute('aria-expanded', 'false');
-    });
-  });
-  document.addEventListener('click', (event) => {
     const header = document.getElementById('site-header');
     const nav = header && header.querySelector('#primary-navigation');
     const toggle = header && header.querySelector('.nav-toggle');
@@ -221,15 +183,6 @@
     toggle.setAttribute('aria-expanded', 'false');
     toggle.setAttribute('aria-label', 'Open navigation menu');
   });
-  document.addEventListener('keydown', (event) => {
-    if (event.key !== 'Escape') return;
-    document.querySelectorAll('.role-preview-menu:not([hidden])').forEach((menu) => {
-      menu.hidden = true;
-      menu.previousElementSibling.setAttribute('aria-expanded', 'false');
-      menu.previousElementSibling.focus();
-    });
-  });
-
   window.dashboardForRole = (role) => DASHBOARD_BY_ROLE[role] || null;
   window.cacheSessionRole = (role) => {
     if (!Object.prototype.hasOwnProperty.call(DASHBOARD_BY_ROLE, role)) return;
@@ -273,30 +226,7 @@
     return path === '/' + target || path.endsWith(target) || path.endsWith(target.replace(/\.html$/, ''));
   }
 
-  function demoNavigationHref(role, href) {
-    const view = DEMO_VIEW_BY_ROLE[role]?.[href];
-    if (!view) return href;
-    const url = new URL('/preview.html', location.origin);
-    url.searchParams.set('role', role);
-    url.searchParams.set('view', view);
-    return `${url.pathname}${url.search}`;
-  }
-
-  function localRolePreviewMenuMarkup() {
-    return `<div id="local-preview-slot" class="role-preview"${localRolePreviewEnabled ? '' : ' hidden'}>
-      <button class="role-preview-trigger" type="button" aria-label="Open local preview roles" aria-expanded="false" aria-controls="local-preview-menu">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="8" r="4"/><path d="M4.5 21a7.5 7.5 0 0 1 15 0"/></svg>
-      </button>
-      <div class="role-preview-menu" id="local-preview-menu" role="group" aria-label="Local preview roles" hidden>
-        <span class="role-preview-label">Local Preview</span>
-        <a href="/preview?role=admin">Admin</a>
-        <a href="/preview?role=medical_shop">Retailer</a>
-        <a href="/preview?role=supplier">Dealer</a>
-      </div>
-    </div>`;
-  }
-
-  function renderChrome(user = null, isDemoPreview = false) {
+  function renderChrome(user = null) {
     const header = document.getElementById('site-header');
     if (header && CHROMELESS_PAGE_PATHS.has(currentPagePath())) {
       header.hidden = true;
@@ -307,18 +237,14 @@
         ? user.role
         : null;
       const roleKey = role || 'anonymous';
-      const useHomeNavigation = HOME_NAV_PATHS.has(currentPagePath()) && !isDemoPreview;
-      const navKey = `${roleKey}:${isDemoPreview ? 'demo' : useHomeNavigation ? 'home' : 'page'}`;
+      const useHomeNavigation = HOME_NAV_PATHS.has(currentPagePath());
+      const navKey = `${roleKey}:${useHomeNavigation ? 'home' : 'page'}`;
       header.classList.toggle('home-navigation', useHomeNavigation);
       const existingNav = header.querySelector('#primary-navigation');
       if (existingNav && header.dataset.navRole === navKey) {
         existingNav.querySelectorAll('a').forEach((link) => {
           const href = link.getAttribute('href');
-          const linkedView = href && new URL(href, location.origin).searchParams.get('view');
-          const currentView = new URLSearchParams(location.search).get('view') || 'overview';
-          const active = isDemoPreview && linkedView
-            ? linkedView === currentView
-            : isActive(href);
+          const active = isActive(href);
           link.classList.toggle('active', active);
           if (active) link.setAttribute('aria-current', 'page');
           else link.removeAttribute('aria-current');
@@ -344,19 +270,14 @@
             </button>
             ${themeToggleButton('theme-toggle-bar')}
             <nav id="primary-navigation" class="main-nav" aria-label="Main navigation">
-              ${navItems.map(([label, originalHref]) => {
-                const href = isDemoPreview ? demoNavigationHref(role, originalHref) : originalHref;
-                const linkedView = isDemoPreview ? new URL(href, location.origin).searchParams.get('view') : null;
-                const currentView = new URLSearchParams(location.search).get('view') || 'overview';
-                const active = linkedView ? linkedView === currentView : isActive(href);
+              ${navItems.map(([label, href]) => {
+                const active = isActive(href);
                 const currentAttribute = active ? ' aria-current="page"' : '';
                 return `<a href="${href}" class="${active ? 'active' : ''}"${currentAttribute}>${iconMarkup(NAV_ICONS[label], 'nav-icon')}<span>${label}</span></a>`;
               }).join('')}
-              ${isDemoPreview
-                ? `<a class="sign-out" href="/index.html"><span>Exit preview</span></a>${localRolePreviewMenuMarkup()}${themeToggleButton()}`
-                : authenticated
-                ? `<button class="sign-out" type="button"><span>Sign out</span></button>${localRolePreviewMenuMarkup()}${themeToggleButton()}`
-                : `<div class="nav-auth-actions">${themeToggleButton()}${localRolePreviewMenuMarkup()}<a href="/login.html?mode=signup"><span>Create account</span></a><a href="/login.html"><span>Sign in</span></a></div>`}
+              ${authenticated
+                ? `<button class="sign-out" type="button"><span>Sign out</span></button>${themeToggleButton()}`
+                : `<div class="nav-auth-actions">${themeToggleButton()}<a href="/login.html?mode=signup"><span>Create account</span></a><a href="/login.html"><span>Sign in</span></a></div>`}
             </nav>
           </div>`;
         const nav = header.querySelector('#primary-navigation');
@@ -376,14 +297,6 @@
           if (event.key === 'Escape' && nav.classList.contains('is-open')) closeMenu();
         });
         nav.addEventListener('click', (event) => {
-          const previewTrigger = event.target.closest('.role-preview-trigger');
-          if (previewTrigger) {
-            const menu = previewTrigger.nextElementSibling;
-            const isOpening = menu.hidden;
-            menu.hidden = !isOpening;
-            previewTrigger.setAttribute('aria-expanded', String(isOpening));
-            return;
-          }
           if (event.target.closest('a')) closeMenu();
         });
         nav.addEventListener('keydown', (event) => {
@@ -625,14 +538,9 @@
         contactStatus.hidden = false;
       });
     }
-    const publicRolePreviewPage = document.body.dataset.rolePreview === 'true';
-    const requestedPreviewRole = new URLSearchParams(location.search).get('role');
-    const previewRole = publicRolePreviewPage && Object.prototype.hasOwnProperty.call(DASHBOARD_BY_ROLE, requestedPreviewRole)
-      ? requestedPreviewRole
-      : null;
-    const user = publicRolePreviewPage ? (previewRole ? { role: previewRole } : null) : cachedSessionUser();
-    renderChrome(user, Boolean(previewRole));
-    if (!publicRolePreviewPage) protectPage(user);
+    const user = cachedSessionUser();
+    renderChrome(user);
+    protectPage(user);
   }
 
   // app.js is loaded at the end of <body>, so the chrome elements are already

@@ -4,7 +4,6 @@
   "version": "0.1.0",
   "scripts": {
     "dev": "node server/index.mjs",
-    "dev:preview": "node -e \"process.env.LOCAL_ROLE_PREVIEW='true'; import('./server/index.mjs')\"",
     "build": "node --check server/index.mjs && node --check public/assets/app.js",
     "start": "node server/index.mjs",
     "lint": "eslint .",

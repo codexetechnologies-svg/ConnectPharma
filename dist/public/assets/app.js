@@ -10,7 +10,7 @@
     ['Contact', '/contact.html'],
     ['Map', '/map.html']
   ];
-  const HOME_NAV_PATHS = new Set(['/', '/index.html', '/about.html', '/contact.html', '/map.html', '/demo.html']);
+  const HOME_NAV_PATHS = new Set(['/', '/index.html', '/about.html', '/contact.html', '/map.html']);
   const ICONS = {
     search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>',
     mapPin: '<path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/>',
@@ -343,16 +343,6 @@
       if (!dashboardPath) {
         throw new Error('Your account role is not recognized. Contact support.');
       }
-      if (user.previewOnly) {
-        const main = document.querySelector('main');
-        if (main && !main.querySelector('[data-preview-banner]')) {
-          const banner = document.createElement('p');
-          banner.className = 'notice info mb-6';
-          banner.dataset.previewBanner = 'true';
-          banner.textContent = 'Local read-only preview. Account changes and write actions are disabled.';
-          main.prepend(banner);
-        }
-      }
       window.cacheSessionRole(user.role);
       window.dispatchEvent(new CustomEvent('connectpharma:role', { detail: { role: user.role } }));
       renderChrome(user);
@@ -471,11 +461,9 @@
         contactStatus.hidden = false;
       });
     }
-    const publicDemoPage = document.body.dataset.publicDemo === 'true';
-    const user = publicDemoPage ? null : cachedSessionUser();
-    // Public demos render anonymous chrome and never query authentication state.
+    const user = cachedSessionUser();
     renderChrome(user);
-    if (!publicDemoPage) protectPage(user);
+    protectPage(user);
   }
 
   // app.js is loaded at the end of <body>, so the chrome elements are already

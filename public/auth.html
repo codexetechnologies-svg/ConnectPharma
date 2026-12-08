@@ -6,7 +6,7 @@
   <meta name="robots" content="noindex, nofollow" />
   <title>Sign in — Connect Pharma</title>
   <script>try{var t=localStorage.getItem('cp_theme');document.documentElement.setAttribute('data-theme',t==='dark'?'dark':'light');}catch(e){document.documentElement.setAttribute('data-theme','light');}</script>
-  <link rel="stylesheet" href="/assets/app.css?v=20261207-1" />
+  <link rel="stylesheet" href="/assets/app.css?v=20261208-1" />
   <style>
     body { background: #fff; }
     .auth-page { background: #fff; }
@@ -400,6 +400,85 @@
       color: #cbd5e1;
     }
     html[data-theme="dark"] .auth-feature-card p { color: #cbd5e1; }
+    .role-card {
+      --role-accent: #0f9f6e;
+      --role-tint: #effcf5;
+      min-height: 3.5rem;
+      padding: .65rem .75rem;
+      border: 1px solid #ccebdc;
+      border-radius: .875rem;
+      background: linear-gradient(135deg, var(--role-tint), #fff 85%);
+      box-shadow: 0 2px 8px rgba(15, 23, 42, .04);
+      transition: border-color .15s ease, box-shadow .15s ease, transform .15s ease, background .15s ease;
+    }
+    .role-card[data-role="distributor"] {
+      --role-accent: #2563eb;
+      --role-tint: #eff6ff;
+      border-color: #cfe0ff;
+    }
+    .role-card[data-role="admin"] {
+      --role-accent: #7c3aed;
+      --role-tint: #f5f0ff;
+      border-color: #e4d7ff;
+    }
+    .role-card:hover, .role-card:focus-visible {
+      border-color: var(--role-accent);
+      box-shadow: 0 4px 14px rgba(15, 23, 42, .1);
+      transform: translateY(-1px);
+    }
+    .role-card:focus-visible .role-card-title { outline: none; }
+    .role-card-title::before {
+      background: var(--role-accent);
+      box-shadow: 0 0 0 4px color-mix(in srgb, var(--role-accent) 15%, transparent);
+    }
+    .role-card-title strong { color: #16324f; }
+    .role-card.is-selected {
+      border-color: var(--role-accent);
+      background: linear-gradient(135deg, var(--role-tint), #fff);
+      box-shadow: 0 0 0 2px color-mix(in srgb, var(--role-accent) 22%, transparent);
+    }
+    .role-card.is-selected .role-card-title::before {
+      background: var(--role-accent);
+    }
+    .gate-continue {
+      border: 1px solid #c7e9d8;
+      background: linear-gradient(100deg, #dcfce7, #ccfbf1);
+      color: #166534;
+      cursor: not-allowed;
+    }
+    .gate-continue:not(:disabled) {
+      border-color: transparent;
+      background: linear-gradient(100deg, #10b981, #0d9488);
+      box-shadow: 0 5px 14px rgba(13, 148, 136, .2);
+      color: #fff;
+      cursor: pointer;
+    }
+    .gate-continue:not(:disabled):hover {
+      background: linear-gradient(100deg, #059669, #0f766e);
+    }
+    html[data-theme="dark"] .role-card,
+    html[data-theme="dark"] .role-card[data-role="distributor"],
+    html[data-theme="dark"] .role-card[data-role="admin"] {
+      background: linear-gradient(135deg, color-mix(in srgb, var(--role-accent) 16%, #111c2c), #111c2c 85%);
+      border-color: color-mix(in srgb, var(--role-accent) 40%, #334155);
+    }
+    html[data-theme="dark"] .role-card-title strong { color: #f8fafc; }
+    html[data-theme="dark"] .role-card.is-selected,
+    html[data-theme="dark"] .role-card.is-selected[data-role="distributor"],
+    html[data-theme="dark"] .role-card.is-selected[data-role="admin"] {
+      background: color-mix(in srgb, var(--role-accent) 22%, #111c2c);
+      border-color: var(--role-accent);
+      box-shadow: 0 0 0 2px color-mix(in srgb, var(--role-accent) 28%, transparent);
+    }
+    html[data-theme="dark"] .gate-continue {
+      border-color: #36534d;
+      background: linear-gradient(100deg, #244338, #1d4543);
+      color: #a7f3d0;
+    }
+    html[data-theme="dark"] .gate-continue:not(:disabled) {
+      background: linear-gradient(100deg, #10b981, #0d9488);
+      color: #fff;
+    }
   </style>
 </head>
 <body>
@@ -502,7 +581,7 @@
     </div>
   </main>
   <script src="/assets/auth-client.js?v=20261205"></script>
-  <script src="/assets/app.js?v=20261207-3"></script>
+  <script src="/assets/app.js?v=20261208-1"></script>
   <script>
     const ROLE_TO_ACCOUNT = { retailer: 'medical_shop', distributor: 'supplier', admin: 'admin' };
 

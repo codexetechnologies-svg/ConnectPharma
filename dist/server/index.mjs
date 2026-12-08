@@ -21,7 +21,6 @@ import {
 } from './supabase-email.mjs';
 import { statusAfterEmailVerification } from './account-status.mjs';
 import { verifyCashfreeWebhookSignature } from './cashfree-webhook.mjs';
-import { getLocalPreviewRole, isLocalPreviewEnabled } from './local-preview.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
@@ -428,34 +427,7 @@ function clearAuthCookies(res) {
   const secure = process.env.NODE_ENV === 'development' ? '' : '; Secure';
   res.setHeader('Set-Cookie', [
     `cp_access_token=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0${secure}`,
-    `cp_refresh_token=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0${secure}`,
-    'cp_preview_role=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0'
-  ]);
-}
-
-function getPreviewRole(req) {
-  return getLocalPreviewRole({
-    enabled: isLocalPreviewEnabled(),
-    remoteAddress: req.socket?.remoteAddress,
-    role: readCookie(req, 'cp_preview_role')
-  });
-}
-
-function isLocalPreviewRequest(req) {
-  return isLocalPreviewEnabled() &&
-    getLocalPreviewRole({
-      enabled: true,
-      remoteAddress: req.socket?.remoteAddress,
-      role: 'supplier'
-    }) === 'supplier';
-}
-
-function writePreviewCookie(res, role) {
-  const maxAge = 4 * 60 * 60;
-  res.setHeader('Set-Cookie', [
-    `cp_access_token=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0`,
-    `cp_refresh_token=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0`,
-    `cp_preview_role=${role}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${maxAge}`
+    `cp_refresh_token=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0${secure}`
   ]);
 }
 
@@ -557,30 +529,6 @@ async function findAccount(authUser) {
 
 function requireAccount(...roles) {
   return async (req, res, next) => {
-    const previewRole = getPreviewRole(req);
-    if (previewRole) {
-      if (roles.length && !roles.includes(previewRole)) {
-        return res.status(403).json({ error: 'You do not have permission to access this resource.' });
-      }
-      req.previewOnly = true;
-      req.account = {
-        id: previewRole === 'supplier'
-          ? '00000000-0000-4000-8000-000000000001'
-          : previewRole === 'medical_shop'
-            ? '00000000-0000-4000-8000-000000000002'
-            : '00000000-0000-4000-8000-000000000003',
-        fullName: previewRole === 'supplier'
-          ? 'Local Distributor Preview'
-          : previewRole === 'medical_shop'
-            ? 'Local Retailer Preview'
-            : 'Local Admin Preview',
-        email: 'preview@localhost',
-        role: previewRole,
-        status: 'approved'
-      };
-      return next();
-    }
-
     if (!hasSupabaseAuthConfig()) {
       return res.status(503).json({ error: 'Authentication is not configured.' });
     }
@@ -647,43 +595,11 @@ app.use('/api', (req, res, next) => {
   }
   next();
 });
-app.use('/api', (req, res, next) => {
-  const previewRole = getPreviewRole(req);
-  const readOnlyMethod = ['GET', 'HEAD', 'OPTIONS'].includes(req.method);
-  if (!previewRole || readOnlyMethod || req.path === '/auth/preview' || req.path === '/auth/logout') {
-    return next();
-  }
-  return res.status(403).json({ error: 'Local role preview is read-only. Sign out of preview to continue.' });
-});
-
 // ---------- config / health ----------
 
-app.get('/api/config', (req, res) => {
+app.get('/api/config', (_req, res) => {
   res.json({
-    googleMapsApiKey: process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY || '',
-    localRolePreview: isLocalPreviewRequest(req)
-  });
-});
-
-app.post('/api/auth/preview', requireSameOrigin, (req, res) => {
-  if (!isLocalPreviewRequest(req)) {
-    return res.status(404).json({ error: 'Local role preview is not enabled for this request.' });
-  }
-  const role = req.body?.role;
-  if (!['admin', 'supplier', 'medical_shop'].includes(role)) {
-    return res.status(400).json({ error: 'Choose an admin, distributor, or retailer preview.' });
-  }
-  writePreviewCookie(res, role);
-  res.json({
-    user: {
-      fullName: role === 'supplier'
-        ? 'Local Distributor Preview'
-        : role === 'medical_shop'
-          ? 'Local Retailer Preview'
-          : 'Local Admin Preview',
-      role
-    },
-    previewOnly: true
+    googleMapsApiKey: process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY || ''
   });
 });
 
@@ -1002,7 +918,7 @@ app.post('/api/auth/confirm-email', signupRateLimit, requireSameOrigin, asyncRou
 
 app.get('/api/auth/session', requireAccount(), (req, res) => {
   res.json({
-    user: { fullName: req.account.fullName, role: req.account.role, previewOnly: req.previewOnly === true }
+    user: { fullName: req.account.fullName, role: req.account.role }
   });
 });
 

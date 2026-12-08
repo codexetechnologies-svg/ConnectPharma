@@ -23,27 +23,6 @@
           <a id="signup-tab" href="/login.html?mode=signup">Create account</a>
         </nav>
 
-        <section class="card mt-5 p-4" id="local-preview-panel" aria-label="Local role preview" hidden>
-          <p class="page-eyebrow">Local preview</p>
-          <p class="mt-1 text-sm text-slate-600">Read-only preview for this computer. Account changes are disabled.</p>
-          <div class="mt-4 flex flex-wrap gap-2">
-            <button class="btn btn-secondary btn-sm" type="button" data-preview-role="admin">Preview admin</button>
-            <button class="btn btn-secondary btn-sm" type="button" data-preview-role="supplier">Preview distributor</button>
-            <button class="btn btn-secondary btn-sm" type="button" data-preview-role="medical_shop">Preview retailer</button>
-          </div>
-          <p class="notice error hidden mt-3" id="local-preview-error" role="alert"></p>
-        </section>
-
-        <section class="card mt-5 p-4" id="public-demo-panel" aria-label="Public demo previews" hidden>
-          <p class="page-eyebrow">Public demos</p>
-          <p class="mt-1 text-sm text-slate-600">Explore sample dashboards. These previews are read-only and do not access live accounts or data.</p>
-          <div class="mt-4 flex flex-wrap gap-2">
-            <a class="btn btn-secondary btn-sm" href="/demo.html?role=admin">Preview admin</a>
-            <a class="btn btn-secondary btn-sm" href="/demo.html?role=supplier">Preview distributor</a>
-            <a class="btn btn-secondary btn-sm" href="/demo.html?role=medical_shop">Preview retailer</a>
-          </div>
-        </section>
-
         <section class="auth-view" id="login-view">
           <form id="login-form" class="auth-form">
             <label for="email">Email address
@@ -184,13 +163,8 @@
     const signupTab = document.getElementById('signup-tab');
     const authTabs = document.querySelector('.auth-tabs');
     let recoveryAccessToken = '';
-    const previewPanel = document.getElementById('local-preview-panel');
-    const previewError = document.getElementById('local-preview-error');
-    const publicDemoPanel = document.getElementById('public-demo-panel');
-    const isLoopbackHost = ['localhost', '127.0.0.1', '::1', '[::1]'].includes(location.hostname.toLowerCase());
     const query = new URLSearchParams(location.search);
     const returnTo = query.get('returnTo');
-    publicDemoPanel.hidden = isLoopbackHost;
 
     if (returnTo) {
       loginTab.href = `/login.html?returnTo=${encodeURIComponent(returnTo)}`;
@@ -241,48 +215,6 @@
       authNotice.textContent = message;
       authNotice.className = `notice ${type}`;
     }
-
-    async function showLocalPreviewOption() {
-      try {
-        const response = await fetch('/api/config', { credentials: 'same-origin' });
-        if (!response.ok) throw new Error(`Preview availability check failed (${response.status}).`);
-        const config = await response.json();
-        const localPreviewAvailable = config.localRolePreview === true;
-        previewPanel.hidden = !localPreviewAvailable;
-        if (localPreviewAvailable) publicDemoPanel.hidden = true;
-      } catch (error) {
-        console.warn('Could not check local preview availability:', error);
-      }
-    }
-
-    previewPanel.querySelectorAll('[data-preview-role]').forEach((button) => {
-      button.addEventListener('click', async () => {
-        previewError.textContent = '';
-        previewError.classList.add('hidden');
-        previewPanel.querySelectorAll('button').forEach((item) => { item.disabled = true; });
-        try {
-          const response = await fetch('/api/auth/preview', {
-            method: 'POST',
-            credentials: 'same-origin',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ role: button.dataset.previewRole })
-          });
-          const result = await response.json();
-          if (!response.ok) throw new Error(result.error || `Preview could not be opened (${response.status}).`);
-          const dashboardPath = window.dashboardForRole(result.user?.role);
-          if (!dashboardPath) throw new Error('The preview role is not recognized.');
-          window.cacheSessionRole(result.user.role);
-          location.assign(dashboardPath);
-        } catch (error) {
-          previewError.textContent = error instanceof Error ? error.message : 'Could not open the local preview.';
-          previewError.classList.remove('hidden');
-        } finally {
-          previewPanel.querySelectorAll('button').forEach((item) => { item.disabled = false; });
-        }
-      });
-    });
-
-    showLocalPreviewOption();
 
     document.getElementById('forgot-password-link').addEventListener('click', (event) => {
       event.preventDefault();

@@ -30,8 +30,6 @@ npm run dev
 npm run test:e2e
 ```
 
-Sample-only public portal demos are available locally and after deployment. The role chooser uses `/preview?role=admin`, `/preview?role=supplier`, and `/preview?role=medical_shop` so Cloudflare serves each role without relying on clean-path rewrites.
-
 `npm run typecheck` runs the TypeScript check. Keep `.env.local` private and never reuse a local secret in production.
 
 The `npm run dev` Express HTML app uses password authentication with signed session cookies. Set `DATABASE_URL` to Neon’s pooled connection URI for runtime queries; set `DIRECT_URL` to the unpooled URI for `npm run db:migrate`. Keep both values private and URL-encode special characters in passwords. The application does not need Supabase Auth keys to connect to PostgreSQL or pass its database health check. Apply the migrations before using account, catalogue, billing, or KYC workflows. Public search and map APIs are rate-limited; `robots.txt` is only a crawler hint, not an access-control mechanism. When deployed behind a reverse proxy, set `TRUST_PROXY_HOPS` to the trusted proxy count so rate limits use client addresses correctly. For production, set `NODE_ENV=production` and enforce HTTPS at the Express host or trusted proxy; the app adds HSTS in production and marks auth cookies `Secure` unless it is explicitly running in development.
@@ -48,7 +46,7 @@ Catalogue imports accept CSV files with `medicine, composition, brand, pack, bas
 
 ## Deploying the Express app to Vercel
 
-The Vercel configuration in `vercel.json` pins `npm ci` and `npm run build`, sets `public/` as the static output directory, enables clean URLs, and maps preview routes to the sample-only demo. The API functions include `public/` so the Express preview-page route can serve the same HTML locally and on Vercel. The local Express server and Vercel therefore use `public/` as the single active frontend source; `dist/` is excluded from Vercel deployments. API behavior still depends on Vercel's environment variables and production database. The production portal APIs require authenticated accounts. Public previews use fictional data and do not call production APIs.
+The Vercel configuration in `vercel.json` pins `npm ci` and `npm run build`, sets `public/` as the static output directory, and enables clean URLs. The API functions include `public/` so the Express app can serve the same HTML locally and on Vercel. The local Express server and Vercel therefore use `public/` as the single active frontend source; `dist/` is excluded from Vercel deployments. API behavior still depends on Vercel's environment variables and production database. The production portal APIs require authenticated accounts.
 
 Import this repository into Vercel (or link the existing Vercel project) and set the project Root Directory to the repository root. Vercel can detect the Node.js project from `package.json`; `vercel.json` pins `npm run build` and `public/` as the output directory. Do not point the project root at `dist/` or select a different framework.
 
@@ -67,9 +65,7 @@ Add these environment variables in Vercel Project Settings for each deployment e
 | `CASHFREE_WEBHOOK_SECRET` | Payment webhooks | Optional; if unset, webhook verification uses `CASHFREE_SECRET_KEY`. |
 | `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY` | Map | Restrict the browser key to the deployed site's allowed origin and the Maps JavaScript API. |
 
-Public `/preview/admin`, `/preview/distributor`, and `/preview/retailer` routes are available as sample-only demos.
-
-Run `npm run db:migrate` manually against the intended Neon database before enabling registration or admin billing/KYC workflows. The command prefers `DIRECT_URL`, records applied migration checksums, and verifies required tables. Never run migrations automatically during a Vercel build. After configuring environment variables, redeploy, then verify `/api/health`, sign-in, and the three public preview routes. A successful deployment does not by itself mean the app is production-ready; complete the security, privacy, and provider-readiness review above.
+Run `npm run db:migrate` manually against the intended Neon database before enabling registration or admin billing/KYC workflows. The command prefers `DIRECT_URL`, records applied migration checksums, and verifies required tables. Never run migrations automatically during a Vercel build. After configuring environment variables, redeploy, then verify `/api/health` and sign-in. A successful deployment does not by itself mean the app is production-ready; complete the security, privacy, and provider-readiness review above.
 
 ## Deploying to Netlify
 

@@ -63,13 +63,6 @@ async function serveStatic(request, runtimeEnv) {
 export default {
   async fetch(request, runtimeEnv, context) {
     const url = new URL(request.url);
-    if (url.pathname === '/api/local-preview-config' && request.method === 'GET') {
-      return Response.json({ enabled: true }, { headers: { 'Cache-Control': 'no-store' } });
-    }
-    if (url.pathname === '/api/local-preview-page' && request.method === 'GET') {
-      url.pathname = '/preview.html';
-      return runtimeEnv.ASSETS.fetch(url);
-    }
     if (url.pathname === '/api' || url.pathname.startsWith('/api/')) {
       const apiHandler = await getApiHandler(runtimeEnv);
       return apiHandler.fetch(requestWithTrustedClientIp(request), runtimeEnv, context);

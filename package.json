@@ -7,7 +7,7 @@
   },
   "scripts": {
     "dev": "node server/index.mjs",
-    "build": "node --check server/index.mjs && node --check server/database.mjs && node --check server/env.mjs && node --check cloudflare/worker.mjs && node --check scripts/cloudflare-dev.mjs && node --check api/index.mjs && node --check api/[[...path]].mjs && node --check scripts/migrate.mjs && node --check public/assets/app.js && node --check public/assets/demo.js && node --check public/assets/auth-client.js",
+    "build": "node --check server/index.mjs && node --check server/database.mjs && node --check server/env.mjs && node --check cloudflare/worker.mjs && node --check scripts/cloudflare-dev.mjs && node --check api/index.mjs && node --check api/[[...path]].mjs && node --check scripts/migrate.mjs && node --check public/assets/app.js && node --check public/assets/auth-client.js",
     "parity:audit": "node scripts/parity-audit.mjs",
     "start": "node server/index.mjs",
     "lint": "eslint .",

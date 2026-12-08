@@ -20,20 +20,18 @@ function roleForPage(path: string): 'admin' | 'supplier' | 'medical_shop' {
 }
 
 const htmlPages = findHtmlPages(publicRoot).sort();
+const chromeLessPages = new Set([
+  'auth.html',
+  'auth-redirect.html',
+  'login.html',
+  'signup.html',
+  'onboarding.html'
+]);
 
 test('all public HTML pages load the shared navbar and theme control', async ({ page }) => {
   let currentPage = '';
   await page.route('**/api/**', async (route) => {
     const path = new URL(route.request().url()).pathname;
-    if (path === '/api/local-preview-config') {
-      await route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({ enabled: true })
-      });
-      return;
-    }
-
     if (path === '/api/auth/session') {
       if (['auth.html', 'auth-redirect.html', 'login.html', 'signup.html'].includes(currentPage)) {
         await route.fulfill({ status: 401, contentType: 'application/json', body: '{}' });
@@ -67,10 +65,29 @@ test('all public HTML pages load the shared navbar and theme control', async ({ 
 
   for (const htmlPage of htmlPages) {
     currentPage = htmlPage;
-    const target = htmlPage === 'preview.html' ? '/preview.html?role=admin' : `/${htmlPage}`;
-    const response = await page.goto(target, { waitUntil: 'domcontentloaded' });
+    const response = await page.goto(`/${htmlPage}`, { waitUntil: 'domcontentloaded' });
     expect(response?.status(), htmlPage).toBe(200);
-    await expect(page.locator('#site-header'), htmlPage).toBeVisible();
-    await expect(page.locator('#site-header .theme-toggle:visible').first(), htmlPage).toBeVisible();
+    if (!chromeLessPages.has(htmlPage)) {
+      await expect(page.locator('#site-header'), htmlPage).toBeVisible();
+      await expect(page.locator('#site-header .theme-toggle:visible').first(), htmlPage).toBeVisible();
+    }
+    await expect(page.locator('.role-preview'), htmlPage).toHaveCount(0);
+  }
+});
+
+test('role preview pages are no longer available', async ({ request }) => {
+  for (const route of [
+    '/preview',
+    '/preview.html?role=admin',
+    '/preview?role=supplier',
+    '/preview?role=medical_shop',
+    '/preview/admin',
+    '/preview/distributor',
+    '/preview/retailer',
+    '/preview/supplier',
+    '/preview/medical-shop'
+  ]) {
+    const response = await request.get(route);
+    expect(response.status(), route).toBe(404);
   }
 });
