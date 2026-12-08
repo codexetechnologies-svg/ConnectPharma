@@ -455,15 +455,15 @@ function requireAuth() {
   };
 }
 
-// Portal guard: requires an approved application account in one of the given
-// roles. req.account mirrors the shape the rest of the API already uses.
+// Business accounts require approval; operator-provisioned admins do not.
+// req.account mirrors the shape the rest of the API already uses.
 function requireAccount(...roles) {
   const authenticate = requireAuth();
   return (req, res, next) => {
     authenticate(req, res, async () => {
       try {
         const account = req.user;
-        if (account.status !== 'approved') {
+        if (account.role !== 'admin' && account.status !== 'approved') {
           return res.status(403).json({ error: 'This account is not approved for access.', code: 'account_not_approved' });
         }
         if (roles.length && !roles.includes(account.role)) {
@@ -626,8 +626,8 @@ app.post('/api/auth/logout', requireSameOrigin, (_req, res) => {
 });
 
 // Returns the signed-in user (fresh from the database) so the frontend can
-// restore the session after a page reload. Available to pending accounts so
-// onboarding can complete; portal APIs still require approval.
+// restore the session after a page reload. Available to pending accounts;
+// portal APIs still require approval.
 app.get('/api/auth/me', requireAuth(), asyncRoute(async (req, res) => {
   res.json({ user: publicUser(req.user) });
 }));
@@ -656,69 +656,14 @@ app.get('/api/me', requireAuth(), asyncRoute(async (req, res) => {
   });
 }));
 
-// Collects the B2B business details for the signed-in account. The account
-// row already exists from signup; this fills in credentials and consent. The
-// account stays 'pending' until an admin approves it.
-app.post('/api/onboarding', signupRateLimit, requireAuth(), requireSameOrigin, asyncRoute(async (req, res) => {
-  if (!hasJwtConfig) {
-    return res.status(503).json({ error: 'Authentication is not configured.', code: 'auth_not_configured' });
-  }
-  if (req.user.role === 'admin') {
-    return res.status(403).json({ error: 'Admin accounts do not use business onboarding.', code: 'forbidden' });
-  }
-  const { role, phone, businessName, licenceNumber, licenceType, gstin, district, consentAccepted } = req.body || {};
-  const normalizedPhone = phone === undefined || phone === null || phone === ''
-    ? null
-    : normalizeSignupPhone(phone);
-  const clean = (value, max) => {
-    if (value === undefined || value === null) return '';
-    if (typeof value !== 'string') return null;
-    const trimmed = value.trim().replace(/\s+/g, ' ');
-    return trimmed.length > max ? null : trimmed;
-  };
-  const business = clean(businessName, 200);
-  const licence = clean(licenceNumber, 60);
-  const licenceKind = clean(licenceType, 40);
-  const taxId = clean(gstin, 15);
-  const tnDistrict = clean(district, 80);
-
-  if (
-    !['supplier', 'medical_shop'].includes(role) ||
-    (phone !== undefined && phone !== null && phone !== '' && !normalizedPhone) ||
-    business === null || licence === null || licenceKind === null ||
-    taxId === null || tnDistrict === null ||
-    consentAccepted !== true
-  ) {
-    return res.status(400).json({ error: 'Complete the required fields, choose an account type, and accept the terms.' });
-  }
-
-  const onboardingDetails = {
-    businessName: business || null,
-    licenceNumber: licence || null,
-    licenceType: licenceKind || null,
-    gstin: taxId ? taxId.toUpperCase() : null,
-    district: tnDistrict || null
-  };
-
-  const [account] = await sql`
-    update users
-    set role = ${role},
-        phone = coalesce(${normalizedPhone}, phone),
-        onboarding_details = ${sql.json(onboardingDetails)},
-        consent_accepted_at = coalesce(consent_accepted_at, now()),
-        updated_at = now()
-    where id = ${req.user.id} and role <> 'admin'
-    returning id, role, status
-  `;
-  if (!account) {
-    return res.status(409).json({ error: 'This account cannot be updated. Contact support.' });
-  }
-
-  res.status(201).json({
-    user: { role: account.role, status: account.status },
-    message: 'Application received. Portal access is enabled after admin approval.'
+// Legacy onboarding API disabled: account creation now goes directly to a
+// pending-approval status page.
+app.post('/api/onboarding', signupRateLimit, requireSameOrigin, (_req, res) => {
+  res.status(410).json({
+    error: 'Business onboarding is no longer required after account creation.',
+    code: 'onboarding_removed'
   });
-}));
+});
 
 app.get('/api/health', asyncRoute(async (_req, res) => {
   let database = false;

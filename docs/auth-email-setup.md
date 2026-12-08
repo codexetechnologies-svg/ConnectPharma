@@ -18,8 +18,8 @@ Keep all database and signing credentials server-side. The static frontend reads
 
 - The sign-in page asks the user to select a role before revealing the password field.
 - Public sign-up is limited to Retailer (`medical_shop`) and Distributor (`supplier`) roles. Admin accounts must be provisioned by an operator.
-- Sign-up creates a pending application account and session, then routes the user to onboarding. An administrator must approve the account before portal APIs are available.
+- Sign-up creates a pending application account and session, then routes the user to a pending-approval status page. An administrator must approve the account before portal APIs are available.
 - Email verification and password-reset email delivery are not implemented in the active Express application. The legacy `email_verified` column is not an approval gate.
-- Onboarding consent and business details are stored with the application account. Licence and GST documents are submitted and reviewed separately through the KYC workflow.
+- Business onboarding details are not requested after account creation. Licence and GST documents are submitted and reviewed separately through the KYC workflow.
 
 The active flow does not require `CLERK_*` or `SUPABASE_*` environment variables. Any legacy provider credentials should be removed from Vercel unless another separately deployed application explicitly uses them.

@@ -4,258 +4,44 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="robots" content="noindex, nofollow" />
-  <title>Business onboarding — Connect Pharma</title>
-  <script>
-  (function () {
-    var root = document.documentElement;
-    try {
-      root.setAttribute('data-theme', localStorage.getItem('cp_theme') || 'light');
-    } catch (error) {
-      root.setAttribute('data-theme', 'light');
-    }
-    try {
-      var cached = JSON.parse(sessionStorage.getItem('cp_nav_user_cache') || 'null');
-      var validRoles = ['admin', 'supplier', 'medical_shop'];
-      var role = cached && cached.authenticated === true ? cached.role : null;
-      if (validRoles.indexOf(role) === -1) role = sessionStorage.getItem('connect-pharma-role');
-      root.setAttribute('data-nav-auth', validRoles.indexOf(role) !== -1 ? 'authenticated' : 'anonymous');
-    } catch (error) {
-      root.setAttribute('data-nav-auth', 'anonymous');
-    }
-  }());
-</script>
-  <link rel="stylesheet" href="/assets/app.css?v=20261205-6" />
+  <title>Application pending — Connect Pharma</title>
+  <link rel="stylesheet" href="/assets/app.css?v=20261207-1" />
 </head>
 <body>
-<header id="site-header" class="site-header">
-  <div class="container bar">
-    <a class="brand" href="/index.html" aria-label="The Connect Pharma home">
-      <img src="/assets/logo.png" alt="The Connect Pharma" />
-    </a>
-    <nav id="primary-navigation" class="main-nav" aria-label="Primary navigation">
-      <a href="/index.html" data-nav-link="home"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m3 10 9-7 9 7v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/><path d="M9 22V12h6v10"/></svg><span>Home</span></a>
-      <a href="/search.html" data-nav-link="catalogue"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="M3 8v9l9 5 9-5V8M12 13v9M7.5 5.5l9 5"/></svg><span>Wholesale Catalogue</span></a>
-      <a href="/about.html" data-nav-link="about"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg><span>About Us</span></a>
-      <a href="/contact.html" data-nav-link="contact"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.4 19.4 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7l.5 3a2 2 0 0 1-.6 1.8L7.7 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 1.8-.6l3 .5a2 2 0 0 1 2.2 2.5Z"/></svg><span>Contact</span></a>
-      <a href="/map.html" data-nav-link="map"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg><span>Coverage Map</span></a>
-      <div id="cp-role-nav-links" class="cp-role-nav-links" hidden></div>
-      <div id="local-preview-slot" class="role-preview" hidden>
-        <button class="role-preview-trigger" type="button" aria-label="Open local preview roles" aria-expanded="false" aria-controls="local-preview-menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="8" r="4"/><path d="M4.5 21a7.5 7.5 0 0 1 15 0"/></svg></button>
-        <div class="role-preview-menu" id="local-preview-menu" role="group" aria-label="Local preview roles" hidden>
-          <span class="role-preview-label">Local Preview</span>
-          <a href="/preview?role=admin">Admin</a>
-          <a href="/preview?role=medical_shop">Retailer</a>
-          <a href="/preview?role=supplier">Dealer</a>
-        </div>
-      </div>
-    </nav>
-    <div class="nav-actions">
-      <button class="theme-toggle theme-toggle-bar" type="button" aria-label="Switch to dark theme"><svg class="theme-icon theme-icon-moon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79Z"/></svg><svg class="theme-icon theme-icon-sun" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg></button>
-      <div class="cp-nav-auth-slot">
-        <a class="cp-nav-auth-link cp-nav-auth-guest" href="/login.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4M10 17l5-5-5-5M15 12H3"/></svg><span>Sign In / Portal</span></a>
-        <a class="cp-nav-auth-link cp-nav-auth-account" href="/dashboard.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="8" r="4"/><path d="M4.5 21a7.5 7.5 0 0 1 15 0"/></svg><span>Dashboard / Account</span></a>
-      </div>
-      <button class="nav-toggle" type="button" aria-label="Open navigation menu" aria-controls="primary-navigation" aria-expanded="false"><svg class="menu-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg><svg class="close-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
-    </div>
-  </div>
-</header>
   <main class="auth-page">
     <div class="auth-shell">
-      <section class="auth-panel" aria-labelledby="auth-title">
+      <section class="auth-panel" aria-labelledby="pending-title">
         <a class="brand auth-brand" href="/index.html" aria-label="The Connect Pharma home">
           <img src="/assets/logo.png" alt="The Connect Pharma" />
         </a>
-        <p class="auth-eyebrow">For your business</p>
-        <h1 id="auth-title">Tell us about your business</h1>
-        <p class="auth-description" id="auth-description">Submit your business credentials. An admin reviews every application before portal access is enabled.</p>
-
-        <p class="notice info auth-compliance-badge">TN Drugs Control Licence-Verified Access</p>
-
-        <section class="auth-view mt-5" id="onboarding-view">
-          <form id="onboarding-form" class="auth-form">
-            <fieldset class="auth-role-fieldset">
-              <legend>Account type</legend>
-              <div class="auth-role-options">
-                <label class="auth-role-option">
-                  <input type="radio" name="role" value="medical_shop" required checked />
-                  <span class="auth-role-copy">
-                    <strong>Retail Pharmacy</strong>
-                    <span>Medical shop</span>
-                  </span>
-                </label>
-                <label class="auth-role-option">
-                  <input type="radio" name="role" value="supplier" required />
-                  <span class="auth-role-copy">
-                    <strong>Wholesale Distributor</strong>
-                    <span>Pharmaceutical supplier</span>
-                  </span>
-                </label>
-              </div>
-            </fieldset>
-            <label for="ob-business">Business name
-              <input id="ob-business" name="businessName" type="text" autocomplete="organization" required maxlength="200" />
-            </label>
-            <label for="ob-licence">TN Drug Licence No. <span class="auth-optional">(Form 20/21 or 20B/21B)</span>
-              <input id="ob-licence" name="licenceNumber" type="text" required maxlength="60" placeholder="e.g. TN/BL/2024/12345" />
-            </label>
-            <label for="ob-licence-type">Licence form
-              <select id="ob-licence-type" name="licenceType" required>
-                <option value="">Select…</option>
-                <option value="Form 20">Form 20 — Wholesale drug licence</option>
-                <option value="Form 21">Form 21 — Retail drug licence</option>
-                <option value="Form 20B">Form 20B — Wholesale (Schedule H etc.)</option>
-                <option value="Form 21B">Form 21B — Retail (Schedule H etc.)</option>
-                <option value="Other">Other licence</option>
-              </select>
-            </label>
-            <label for="ob-gstin">GSTIN <span class="auth-optional">(optional, 15 characters)</span>
-              <input id="ob-gstin" name="gstin" type="text" maxlength="15" placeholder="33AAAPL1234C1ZX" />
-            </label>
-            <label for="ob-district">Tamil Nadu district
-              <select id="ob-district" name="district" required>
-                <option value="">Select…</option>
-                <option>Ariyalur</option><option>Chengalpattu</option><option>Chennai</option>
-                <option>Coimbatore</option><option>Cuddalore</option><option>Dharampuri</option>
-                <option>Dindigul</option><option>Erode</option><option>Karur</option>
-                <option>Kancheepuram</option><option>Kanniyakumari</option><option>Krishnagiri</option>
-                <option>Madurai</option><option>Mayiladuthurai</option><option>Nagapattinam</option>
-                <option>Namakkal</option><option>Nilgiris</option><option>Perambalur</option>
-                <option>Pudukkottai</option><option>Ramanathapuram</option><option>Ranipet</option>
-                <option>Salem</option><option>Sivaganga</option><option>Tenkasi</option>
-                <option>Thanjavur</option><option>Theni</option><option>Thoothukudi</option>
-                <option>Tiruchirappalli</option><option>Tirunelveli</option><option>Tirupathur</option>
-                <option>Tiruppur</option><option>Tiruvallur</option><option>Tiruvannamalai</option>
-                <option>Tiruvarur</option><option>Vellore</option><option>Viluppuram</option>
-                <option>Virudhunagar</option>
-              </select>
-            </label>
-            <label class="auth-consent">
-              <input name="consent" type="checkbox" required />
-              <span>I confirm the details above are current and agree to the <a href="/terms.html" target="_blank" rel="noopener noreferrer">Terms of Use</a> and <a href="/privacy-policy.html" target="_blank" rel="noopener noreferrer">Privacy Policy</a>.</span>
-            </label>
-            <button class="btn btn-primary" type="submit" id="submit-button">Submit application</button>
-          </form>
-          <p class="notice error hidden" id="onboarding-error" role="alert"></p>
-          <p class="notice hidden" id="onboarding-notice" role="status" aria-live="polite"></p>
-          <p class="auth-switch-prompt"><button class="link-button" id="sign-out-link" type="button">Sign out</button></p>
-        </section>
-
-        <section class="auth-view mt-5" id="pending-view" hidden>
-          <p class="notice info">Your application has been submitted and is awaiting admin review. You will be able to access your portal once approved.</p>
-          <p class="auth-switch-prompt"><button class="link-button" id="pending-sign-out" type="button">Sign out</button></p>
-        </section>
+        <p class="auth-eyebrow">Account created</p>
+        <h1 id="pending-title">Your application is pending approval</h1>
+        <p class="auth-description">An administrator must review and approve your account before portal access is enabled.</p>
+        <p class="notice info mt-6">You can sign out and return after the administrator has approved your account.</p>
+        <button class="btn btn-secondary mt-4" id="pending-sign-out" type="button">Sign out</button>
       </section>
     </div>
   </main>
   <script src="/assets/auth-client.js?v=20261205"></script>
-  <script src="/assets/app.js?v=20261207-1"></script>
   <script>
-    const form = document.getElementById('onboarding-form');
-    const errorBox = document.getElementById('onboarding-error');
-    const noticeBox = document.getElementById('onboarding-notice');
-    const submitButton = document.getElementById('submit-button');
-    const roleOptions = form.querySelectorAll('.auth-role-option');
-
-    // Pre-select the account type chosen on the role-first gate (/auth.html).
-    const requestedRole = new URLSearchParams(location.search).get('role');
-    let storedRole = null;
-    try { storedRole = sessionStorage.getItem('cp_auth_role'); } catch { /* ignore */ }
-    const gateRole = storedRole === 'distributor' ? 'supplier'
-      : storedRole === 'retailer' ? 'medical_shop'
-      : storedRole === 'admin' ? 'admin'
-      : null;
-    const preselectRole = ['supplier', 'medical_shop'].includes(requestedRole)
-      ? requestedRole
-      : gateRole && gateRole !== 'admin' ? gateRole : null;
-    if (preselectRole) {
-      const input = form.querySelector(`input[name="role"][value="${preselectRole}"]`);
-      if (input) input.checked = true;
-      // Role-appropriate licence form hint (Form 20/21 retail, 20B/21B wholesale).
-      const licenceType = form.elements.licenceType;
-      if (licenceType && !licenceType.value) {
-        licenceType.value = preselectRole === 'supplier' ? 'Form 20B' : 'Form 20';
-      }
-    }
-
-    roleOptions.forEach((option) => {
-      option.classList.toggle('is-selected', option.querySelector('input').checked);
-      option.querySelector('input').addEventListener('change', () => {
-        roleOptions.forEach((item) => item.classList.toggle('is-selected', item.querySelector('input').checked));
-      });
-    });
-
-    function showNotice(message, type) {
-      noticeBox.textContent = message;
-      noticeBox.className = `notice ${type}`;
-    }
-
-    async function loadMe() {
+    (async () => {
       const response = await window.authFetch('/api/me');
       if (response.status === 401) {
         location.replace('/login.html');
-        return null;
+        return;
       }
       const data = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(data.error || `Could not load your account (${response.status}).`);
-      return data.user;
-    }
-
-    document.getElementById('sign-out-link').addEventListener('click', () => window.signOut());
-    document.getElementById('pending-sign-out').addEventListener('click', () => window.signOut());
-
-    (async () => {
-      try {
-        const me = await loadMe();
-        if (!me) return;
-        if (me.role && me.status === 'approved') {
-          location.replace(window.dashboardForRole(me.role) || '/dashboard.html');
-          return;
-        }
-        // Pending accounts that already submitted business credentials see the
-        // review notice; accounts that haven't yet see the onboarding form.
-        if (me.onboardingSubmitted || (me.status && me.status !== 'pending' && me.status !== 'unprovisioned')) {
-          document.getElementById('onboarding-view').hidden = true;
-          document.getElementById('pending-view').hidden = false;
-          return;
-        }
-      } catch (error) {
-        errorBox.textContent = error instanceof Error ? error.message : 'Could not verify your session.';
-        errorBox.classList.remove('hidden');
+      if (!response.ok) return;
+      if (data.user?.status === 'approved') {
+        const dashboards = {
+          admin: '/admin/dashboard.html',
+          supplier: '/supplier/dashboard.html',
+          medical_shop: '/medical-shop/dashboard.html'
+        };
+        location.replace(dashboards[data.user.role] || '/dashboard.html');
       }
     })();
-
-    form.addEventListener('submit', async (event) => {
-      event.preventDefault();
-      errorBox.textContent = '';
-      errorBox.classList.add('hidden');
-      noticeBox.classList.add('hidden');
-      submitButton.disabled = true;
-      try {
-        const response = await window.authFetch('/api/onboarding', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            role: form.elements.role.value,
-            businessName: form.elements.businessName.value,
-            licenceNumber: form.elements.licenceNumber.value,
-            licenceType: form.elements.licenceType.value,
-            gstin: form.elements.gstin.value,
-            district: form.elements.district.value,
-            consentAccepted: form.elements.consent.checked
-          })
-        });
-        const result = await response.json().catch(() => ({}));
-        if (!response.ok) throw new Error(result.error || `Submission failed (${response.status}).`);
-        document.getElementById('onboarding-view').hidden = true;
-        document.getElementById('pending-view').hidden = false;
-        showNotice(result.message || 'Application received.', 'ok');
-      } catch (error) {
-        errorBox.textContent = error instanceof Error ? error.message : 'Could not submit your application.';
-        errorBox.classList.remove('hidden');
-      } finally {
-        submitButton.disabled = false;
-      }
-    });
+    document.getElementById('pending-sign-out').addEventListener('click', () => window.signOut());
   </script>
 </body>
 </html>

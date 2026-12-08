@@ -138,7 +138,7 @@ export function publicUser(user) {
   return safe;
 }
 
-// A user may hold a session while pending approval (needed for onboarding),
+// A user may hold a session while pending approval,
 // but suspended/rejected accounts and explicitly deactivated rows are cut off.
 export function isActiveUser(user) {
   if (!user) return false;

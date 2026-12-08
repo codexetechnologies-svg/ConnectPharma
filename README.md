@@ -6,7 +6,7 @@ The active application is an Express HTML marketplace served from `public/` and 
 
 ## Production-readiness status
 
-- Authentication uses one Express email/password sign-in for supplier, medical shop, and admin accounts. Public registration is limited to suppliers and medical shops; new accounts remain pending until an administrator approves them. Email verification and password-reset email delivery are not implemented. Admin accounts must be provisioned by an operator.
+- Authentication uses one Express email/password sign-in for supplier, medical shop, and admin accounts. Public registration is limited to suppliers and medical shops; new accounts remain pending until an administrator approves them and are shown a pending-approval status page instead of a business onboarding form. Email verification and password-reset email delivery are not implemented. Admin accounts must be provisioned by an operator.
 - The HTML app includes role-specific admin navigation, account lifecycle actions, plan management, private KYC review, and Cashfree checkout wiring. These workflows require the manual migration and provider configuration described in [Admin, billing, and KYC workflows](./docs/admin-workflows.md).
 - `GET /api/health` reports database connectivity, missing admin workflow schema objects, and optional Cashfree/R2 readiness; it never returns credential values.
 - Admin account deletion suspends access, removes private R2 KYC data when configured, and preserves settled payment records without an account link. Password credentials are stored with the application account, so no external identity-provider key is required; failed storage cleanup remains retryable.

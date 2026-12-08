@@ -24,7 +24,7 @@
     }
   }());
 </script>
-  <link rel="stylesheet" href="/assets/app.css?v=20261205-6" />
+  <link rel="stylesheet" href="/assets/app.css?v=20261207-1" />
 </head>
 <body>
 <header id="site-header" class="site-header">
@@ -72,9 +72,8 @@
     </div>
   </main>
   <script src="/assets/auth-client.js?v=20261205"></script>
-  <script src="/assets/app.js?v=20261207-1"></script>
+  <script src="/assets/app.js?v=20261207-3"></script>
   <script>
-    const ROLE_TO_ACCOUNT = { retailer: 'medical_shop', distributor: 'supplier', admin: 'admin' };
     const ACCOUNT_TO_DASHBOARD = {
       medical_shop: '/medical-shop/dashboard.html',
       supplier: '/supplier/dashboard.html',
@@ -104,10 +103,6 @@
         const user = data.user || {};
 
         if (user.role === 'admin') {
-          if (user.status !== 'approved') {
-            fail('Your admin account is not approved for access. Contact an administrator.');
-            return;
-          }
           status.textContent = 'Opening the admin portal…';
           location.replace(ACCOUNT_TO_DASHBOARD.admin);
           return;
@@ -119,12 +114,9 @@
           return;
         }
 
-        // New or pending account → onboarding with the chosen role pre-selected.
-        let selectedRole = null;
-        try { selectedRole = sessionStorage.getItem('cp_auth_role'); } catch { /* ignore */ }
-        const accountRole = ROLE_TO_ACCOUNT[selectedRole] || user.role || '';
-        status.textContent = 'Opening onboarding…';
-        location.replace(`/onboarding.html${accountRole ? `?role=${accountRole}` : ''}`);
+        // New or pending accounts go directly to the approval status page.
+        status.textContent = 'Opening account status…';
+        location.replace('/onboarding.html');
       } catch (error) {
         fail(error instanceof Error ? error.message : 'Sign-in could not be completed.');
       }

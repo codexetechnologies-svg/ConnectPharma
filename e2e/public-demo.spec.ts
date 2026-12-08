@@ -24,6 +24,36 @@ test('preview root acts as a role chooser while unknown roles show an error', as
   await expect(page.getByRole('alert')).toBeVisible();
 });
 
+test('role previews fit mobile, tablet, and desktop viewport widths', async ({ page }) => {
+  test.setTimeout(120_000);
+  const previews = [
+    ['admin', ['overview', 'accounts', 'approvals', 'kyc', 'revenue', 'plans', 'audit', 'search', 'coverage']],
+    ['supplier', ['overview', 'catalogue', 'enquiries', 'kyc', 'plans', 'search', 'coverage']],
+    ['medical_shop', ['overview', 'search', 'enquiries', 'coverage', 'kyc', 'plans']]
+  ];
+
+  for (const width of [320, 360, 390, 768, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto('/preview');
+    await expect(page.getByRole('navigation', { name: 'Choose a preview role' })).toBeVisible();
+    const chooserWidth = await page.evaluate(() => document.documentElement.scrollWidth);
+    expect(chooserWidth, `role chooser overflows at ${width}px`).toBeLessThanOrEqual(width);
+
+    for (const [role, views] of previews) {
+      await page.goto(`/preview?role=${role}`);
+      await expect(page.locator('#demo-content')).toBeVisible();
+      for (const view of views) {
+        await page.locator(`#demo-workflow-nav [data-demo-view="${view}"]`).click();
+        await expect(page.locator('#demo-workflow-view')).toBeVisible();
+
+        const documentWidth = await page.evaluate(() => document.documentElement.scrollWidth);
+        expect(documentWidth, `role=${role} view=${view} overflows at ${width}px`)
+          .toBeLessThanOrEqual(width);
+      }
+    }
+  }
+});
+
 test('admin preview supports sample approval and KYC review without API access', async ({ page }) => {
   const apiRequests: string[] = [];
   page.on('request', (request) => {

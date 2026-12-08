@@ -116,7 +116,28 @@ test('an incompatible requested page falls back to the signed-in role dashboard'
   await navigation;
 });
 
-test('sign-up submits the selected business role and continues to onboarding', async ({ page }) => {
+test('active pending admin account opens the admin portal without approval', async ({ page }) => {
+  await page.route('**/api/me', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({
+      user: {
+        id: 'pending-admin',
+        email: 'admin@example.test',
+        fullName: 'Operator Admin',
+        role: 'admin',
+        status: 'pending',
+        isActive: true
+      }
+    })
+  }));
+
+  await page.goto('/auth-redirect.html');
+
+  await expect(page).toHaveURL(/\/admin\/dashboard\.html$/);
+});
+
+test('sign-up submits the selected business role and continues to pending approval', async ({ page }) => {
   let submitted: Record<string, unknown> | undefined;
   await page.route('**/api/auth/signup', async (route) => {
     submitted = route.request().postDataJSON();
@@ -146,7 +167,7 @@ test('sign-up submits the selected business role and continues to onboarding', a
   await page.locator('#auth-password').fill('safe-test-password');
   await page.locator('#gate-consent').check();
   const navigation = page.waitForURL((url) =>
-    url.pathname === '/onboarding.html' && url.search === '?role=supplier'
+    url.pathname === '/onboarding.html'
   );
   await page.getByRole('button', { name: 'CREATE ACCOUNT' }).click();
   await navigation;
@@ -157,7 +178,7 @@ test('sign-up submits the selected business role and continues to onboarding', a
   });
 });
 
-test('retailer registration maps to the medical shop database role', async ({ page }) => {
+test('retailer registration maps to the medical shop database role and opens pending approval', async ({ page }) => {
   let submitted: Record<string, unknown> | undefined;
   await page.route('**/api/auth/signup', async (route) => {
     submitted = route.request().postDataJSON();
@@ -181,11 +202,35 @@ test('retailer registration maps to the medical shop database role', async ({ pa
   await page.locator('#auth-password').fill('safe-test-password');
   await page.locator('#gate-consent').check();
   const navigation = page.waitForURL((url) =>
-    url.pathname === '/onboarding.html' && url.search === '?role=medical_shop'
+    url.pathname === '/onboarding.html'
   );
   await page.getByRole('button', { name: 'CREATE ACCOUNT' }).click();
   await navigation;
   expect(submitted?.role).toBe('medical_shop');
+});
+
+test('pending accounts see approval status without a business onboarding form', async ({ page }) => {
+  await page.route('**/api/me', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({
+      user: {
+        id: 'pending-user',
+        email: 'pending@example.test',
+        role: 'supplier',
+        status: 'pending',
+        onboardingSubmitted: false
+      }
+    })
+  }));
+
+  await page.goto('/onboarding.html');
+
+  await expect(page.getByRole('heading', { name: 'Your application is pending approval' })).toBeVisible();
+  await expect(page.getByText('An administrator must review and approve your account before portal access is enabled')).toBeVisible();
+  await expect(page.locator('#onboarding-form')).toHaveCount(0);
+  await expect(page.getByText('Tell us about your business')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
 });
 
 test('sign-in and sign-up show the current four benefit cards', async ({ page }) => {
@@ -212,7 +257,7 @@ test('password access is role-first and admin sign-up is unavailable', async ({ 
   await expect(page.locator('[data-role="admin"]')).toBeHidden();
 });
 
-test('authentication page renders the shared navbar and theme control', async ({ page }) => {
+test('sign-in and sign-up page hides the shared navbar', async ({ page }) => {
   await page.route('**/api/auth/session', (route) => route.fulfill({
     status: 401,
     contentType: 'application/json',
@@ -220,9 +265,8 @@ test('authentication page renders the shared navbar and theme control', async ({
   }));
   await page.goto('/auth.html');
 
-  await expect(page.locator('#site-header')).toHaveClass(/is-ready/);
-  await expect(page.locator('#primary-navigation')).toBeVisible();
-  await expect(page.locator('#site-header .theme-toggle:visible').first()).toBeVisible();
+  await expect(page.locator('#site-header')).toBeHidden();
+  await expect(page.locator('#primary-navigation')).toHaveCount(0);
 });
 
 test('the generic dashboard redirects to the signed-in role dashboard', async ({ page }) => {
