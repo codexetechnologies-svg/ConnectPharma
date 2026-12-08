@@ -88,6 +88,34 @@ for (const role of authenticatedHomeRoles) {
   });
 }
 
+for (const { role, expectedRoleLink } of [
+  { role: 'admin', expectedRoleLink: 'Approvals' },
+  { role: 'supplier', expectedRoleLink: 'Catalogue' },
+  { role: 'medical_shop', expectedRoleLink: 'KYC documents' }
+] as const) {
+  test(`authenticated ${role} navigation stays role-specific on the map page`, async ({ page }) => {
+    await page.route('**/api/**', async (route) => {
+      const path = new URL(route.request().url()).pathname;
+      if (path === '/api/auth/session') {
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ user: { fullName: 'Test User', role } })
+        });
+        return;
+      }
+      await route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
+    });
+    await page.goto('/map.html');
+
+    const nav = page.getByRole('navigation', { name: 'Main navigation' });
+    await expect(nav.getByRole('link', { name: expectedRoleLink })).toBeVisible();
+    await expect(nav.getByRole('link', { name: 'Map' })).toHaveAttribute('aria-current', 'page');
+    await expect(nav.getByRole('link', { name: 'About us' })).toHaveCount(0);
+    await expect(nav.getByRole('button', { name: 'Sign out' })).toBeVisible();
+  });
+}
+
 test('admin desktop navigation stays aligned on one row without overlapping the brand', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.setViewportSize({ width: 1200, height: 900 });

@@ -192,7 +192,8 @@
 
   function renderChrome(user = null) {
     const header = document.getElementById('site-header');
-    if (header && CHROMELESS_PAGE_PATHS.has(currentPagePath())) {
+    const pagePath = currentPagePath();
+    if (header && CHROMELESS_PAGE_PATHS.has(pagePath)) {
       header.hidden = true;
       header.innerHTML = '';
     }
@@ -201,7 +202,7 @@
         ? user.role
         : null;
       const roleKey = role || 'anonymous';
-      const useHomeNavigation = HOME_NAV_PATHS.has(currentPagePath());
+      const useHomeNavigation = HOME_NAV_PATHS.has(pagePath) && !(role && pagePath === '/map.html');
       const navKey = `${roleKey}:${useHomeNavigation ? 'home' : 'page'}`;
       header.classList.toggle('home-navigation', useHomeNavigation);
       const existingNav = header.querySelector('#primary-navigation');
