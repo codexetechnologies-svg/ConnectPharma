@@ -28,7 +28,7 @@ const chromeLessPages = new Set([
   'onboarding.html'
 ]);
 
-test('all public HTML pages load the shared navbar and theme control', async ({ page }) => {
+test('all public HTML pages load without theme controls', async ({ page }) => {
   let currentPage = '';
   await page.route('**/api/**', async (route) => {
     const path = new URL(route.request().url()).pathname;
@@ -69,8 +69,8 @@ test('all public HTML pages load the shared navbar and theme control', async ({ 
     expect(response?.status(), htmlPage).toBe(200);
     if (!chromeLessPages.has(htmlPage)) {
       await expect(page.locator('#site-header'), htmlPage).toBeVisible();
-      await expect(page.locator('#site-header .theme-toggle:visible').first(), htmlPage).toBeVisible();
     }
+    await expect(page.locator('.theme-toggle'), htmlPage).toHaveCount(0);
     await expect(page.locator('.role-preview'), htmlPage).toHaveCount(0);
   }
 });

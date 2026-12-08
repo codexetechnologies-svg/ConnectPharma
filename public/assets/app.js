@@ -137,42 +137,6 @@
     ]
   };
   const SESSION_ROLE_KEY = 'connect-pharma-role';
-  const THEME_KEY = 'cp_theme';
-
-  const THEME_TOGGLE_SVG = `
-    <svg class="theme-icon theme-icon-moon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79Z"/></svg>
-    <svg class="theme-icon theme-icon-sun" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>`;
-  const themeToggleButton = (extraClass = '') =>
-    `<button class="theme-toggle${extraClass ? ` ${extraClass}` : ''}" type="button" aria-label="Switch to dark theme">${THEME_TOGGLE_SVG}</button>`;
-
-  function currentTheme() {
-    try {
-      return localStorage.getItem(THEME_KEY) === 'dark' ? 'dark' : 'light';
-    } catch {
-      return 'light';
-    }
-  }
-
-  function syncThemeButtons() {
-    const isDark = currentTheme() === 'dark';
-    document.querySelectorAll('.theme-toggle').forEach((button) => {
-      button.setAttribute('aria-label', isDark ? 'Switch to light theme' : 'Switch to dark theme');
-    });
-  }
-
-  document.addEventListener('click', (event) => {
-    const button = event.target.closest('.theme-toggle');
-    if (!button) return;
-    event.preventDefault();
-    const next = currentTheme() === 'dark' ? 'light' : 'dark';
-    try {
-      localStorage.setItem(THEME_KEY, next);
-    } catch {
-      // storage unavailable; theme still applies for this page view
-    }
-    document.documentElement.setAttribute('data-theme', next);
-    syncThemeButtons();
-  });
 
   document.addEventListener('click', (event) => {
     const header = document.getElementById('site-header');
@@ -268,7 +232,6 @@
               <svg class="menu-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"></path></svg>
               <svg class="close-icon" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"></path></svg>
             </button>
-            ${themeToggleButton('theme-toggle-bar')}
             <nav id="primary-navigation" class="main-nav" aria-label="Main navigation">
               ${navItems.map(([label, href]) => {
                 const active = isActive(href);
@@ -276,8 +239,8 @@
                 return `<a href="${href}" class="${active ? 'active' : ''}"${currentAttribute}>${iconMarkup(NAV_ICONS[label], 'nav-icon')}<span>${label}</span></a>`;
               }).join('')}
               ${authenticated
-                ? `<button class="sign-out" type="button"><span>Sign out</span></button>${themeToggleButton()}`
-                : `<div class="nav-auth-actions">${themeToggleButton()}<a href="/login.html?mode=signup"><span>Create account</span></a><a href="/login.html"><span>Sign in</span></a></div>`}
+                ? '<button class="sign-out" type="button"><span>Sign out</span></button>'
+                : '<div class="nav-auth-actions"><a href="/login.html?mode=signup"><span>Create account</span></a><a href="/login.html"><span>Sign in</span></a></div>'}
             </nav>
           </div>`;
         const nav = header.querySelector('#primary-navigation');
@@ -495,7 +458,6 @@
   };
 
   async function boot() {
-    syncThemeButtons();
     renderPageHeadingIcon();
     const contactForm = document.getElementById('contact-form');
     const contactStatus = document.getElementById('contact-form-status');
