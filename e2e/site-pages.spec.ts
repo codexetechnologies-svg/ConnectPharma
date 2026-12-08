@@ -75,6 +75,18 @@ test('all public HTML pages load without theme controls', async ({ page }) => {
   }
 });
 
+test('password field stays visible before role selection in both auth modes', async ({ page }) => {
+  await page.route('**/api/**', async (route) => {
+    await route.fulfill({ status: 401, contentType: 'application/json', body: '{}' });
+  });
+
+  for (const query of ['', '?mode=signup']) {
+    await page.goto(`/auth.html${query}`);
+    await expect(page.locator('#auth-password')).toBeVisible();
+    await expect(page.locator('.role-card[aria-pressed="true"]')).toHaveCount(0);
+  }
+});
+
 test('role preview pages are no longer available', async ({ request }) => {
   for (const route of [
     '/preview',

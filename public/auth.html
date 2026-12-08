@@ -501,7 +501,7 @@
             <label for="auth-email">Email
               <input id="auth-email" name="email" type="email" autocomplete="username" placeholder="Enter Email or Mobile Number" required maxlength="320" />
             </label>
-            <label for="auth-password" hidden>Password
+            <label for="auth-password">Password
               <input id="auth-password" name="password" type="password" autocomplete="current-password" required minlength="8" maxlength="72" />
             </label>
             <div class="role-grid" id="role-grid">
@@ -593,19 +593,9 @@
     const formError = document.getElementById('gate-error');
     const submitButton = document.getElementById('submit-button');
     const gateConsent = document.getElementById('gate-consent');
-    const passwordField = form.elements.password.closest('label');
     const adminCard = document.querySelector('.role-card[data-role="admin"]');
     const titleEl = document.getElementById('auth-title');
     const descEl = document.getElementById('auth-description');
-
-    function setCredentialFieldsVisible(visible, scrollToFields = false) {
-      const wasHidden = passwordField.hidden;
-      passwordField.hidden = !visible;
-      if (visible && scrollToFields && wasHidden) {
-        const behavior = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
-        passwordField.scrollIntoView({ behavior, block: 'start' });
-      }
-    }
 
     function setMode(next) {
       mode = next === 'signup' ? 'signup' : 'signin';
@@ -620,7 +610,6 @@
         selectedRole = null;
         adminCard.classList.remove('is-selected');
         adminCard.setAttribute('aria-pressed', 'false');
-        setCredentialFieldsVisible(false);
       }
       syncFormFields();
     }
@@ -657,7 +646,6 @@
           item.classList.toggle('is-selected', isSelected);
           item.setAttribute('aria-pressed', String(isSelected));
         });
-        setCredentialFieldsVisible(true, true);
         try { sessionStorage.setItem('cp_auth_role', role); } catch { /* ignore */ }
         formError.classList.add('hidden');
         syncSubmitButton();
