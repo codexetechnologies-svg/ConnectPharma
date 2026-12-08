@@ -133,7 +133,9 @@ function render(accounts) {
         method: 'POST',
         body: JSON.stringify({ reason })
       });
-      statusEl.textContent = result.approved ? 'Account access approved.' : 'That account could not be approved.';
+      statusEl.textContent = result.code === 'already_approved'
+        ? 'This account was already approved.'
+        : 'Account access approved.';
       statusEl.className = 'notice ' + (result.approved ? 'ok' : 'error');
     } catch (e) {
       statusEl.textContent = e instanceof Error ? e.message : 'Approval failed. Please try again.';

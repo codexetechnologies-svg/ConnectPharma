@@ -1,4 +1,6 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { Pool } from 'pg';
+import { Client } from 'pg';
 
 function shouldVerifyDatabaseTlsCertificate() {
   const setting = process.env.DATABASE_SSL_REJECT_UNAUTHORIZED;
@@ -25,7 +27,18 @@ export function createPool(connectionString, overrides = {}) {
   return pool;
 }
 
-export function createSql(queryable) {
+export function createClient(connectionString, overrides = {}) {
+  if (!connectionString) return null;
+
+  return new Client({
+    connectionString,
+    ssl: { rejectUnauthorized: shouldVerifyDatabaseTlsCertificate() },
+    connectionTimeoutMillis: 10_000,
+    ...overrides
+  });
+}
+
+export function createSql(queryable, { transactionClient = false } = {}) {
   const sql = async (strings, ...values) => {
     if (!Array.isArray(strings) || typeof strings[0] !== 'string' || strings.length !== values.length + 1) {
       throw new TypeError('Database queries must use a tagged template literal.');
@@ -47,10 +60,13 @@ export function createSql(queryable) {
   };
 
   sql.begin = async (callback) => {
-    if (typeof queryable.connect !== 'function') {
+    if (transactionClient && typeof queryable?.query !== 'function') {
+      throw new Error('A connected PostgreSQL client is required for this transaction.');
+    }
+    if (!transactionClient && typeof queryable?.connect !== 'function') {
       throw new Error('Transactions require a PostgreSQL connection pool.');
     }
-    const client = await queryable.connect();
+    const client = transactionClient ? queryable : await queryable.connect();
     try {
       await client.query('BEGIN');
       const result = await callback(createSql(client));
@@ -64,7 +80,7 @@ export function createSql(queryable) {
       }
       throw error;
     } finally {
-      client.release();
+      if (!transactionClient) client.release();
     }
   };
 
@@ -74,4 +90,29 @@ export function createSql(queryable) {
   };
 
   return sql;
+}
+
+export function createRequestScopedSql() {
+  const context = new AsyncLocalStorage();
+  const currentSql = () => {
+    const sql = context.getStore();
+    if (!sql) throw new Error('No request-scoped PostgreSQL client is active.');
+    return sql;
+  };
+  const sql = async (strings, ...values) => currentSql()(strings, ...values);
+
+  sql.json = (value) => {
+    const json = JSON.stringify(value);
+    if (json === undefined) throw new TypeError('Cannot serialize undefined as JSON.');
+    return json;
+  };
+  sql.begin = (callback) => currentSql().begin(callback);
+  sql.end = () => Promise.resolve();
+
+  return {
+    sql,
+    runWithSql(requestSql, callback) {
+      return context.run(requestSql, callback);
+    }
+  };
 }

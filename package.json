@@ -7,7 +7,7 @@
   },
   "scripts": {
     "dev": "node server/index.mjs",
-    "build": "node --check server/index.mjs && node --check server/database.mjs && node --check server/env.mjs && node --check api/index.mjs && node --check api/[[...path]].mjs && node --check scripts/migrate.mjs && node --check public/assets/app.js && node --check public/assets/demo.js && node --check public/assets/auth-client.js",
+    "build": "node --check server/index.mjs && node --check server/database.mjs && node --check server/env.mjs && node --check cloudflare/worker.mjs && node --check scripts/cloudflare-dev.mjs && node --check api/index.mjs && node --check api/[[...path]].mjs && node --check scripts/migrate.mjs && node --check public/assets/app.js && node --check public/assets/demo.js && node --check public/assets/auth-client.js",
     "parity:audit": "node scripts/parity-audit.mjs",
     "start": "node server/index.mjs",
     "lint": "eslint .",
@@ -18,6 +18,8 @@
     "test:e2e:live": "node scripts/verify-e2e.mjs",
     "db:seed-plans": "node scripts/seed-plans.mjs",
     "db:seed-medicines": "node scripts/seed-medicines.mjs",
+    "cf:dev": "node scripts/cloudflare-dev.mjs",
+    "cf:deploy": "npm run build && wrangler deploy --config wrangler.jsonc",
     "db:migrate": "node scripts/migrate.mjs"
   },
   "dependencies": {
@@ -39,6 +41,7 @@
     "@types/node": "^22.10.2",
     "eslint": "^9.17.0",
     "globals": "^14.0.0",
-    "typescript": "^5.7.2"
+    "typescript": "^5.7.2",
+    "wrangler": "^4.171.1"
   }
 }

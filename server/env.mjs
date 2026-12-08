@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 
 export function loadLocalEnv() {
-  if (process.env.VERCEL) return;
+  if (process.env.VERCEL || process.env.CLOUDFLARE_WORKERS === '1') return;
 
   for (const fileName of ['.env.local', '.env']) {
     const envPath = join(root, fileName);

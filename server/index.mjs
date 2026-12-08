@@ -2,6 +2,7 @@ import express from 'express';
 import { Ratelimit } from '@upstash/ratelimit';
 import { Redis } from '@upstash/redis';
 import { randomUUID } from 'node:crypto';
+import { createClient, createPool, createRequestScopedSql, createSql } from './database.mjs';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
@@ -11,7 +12,6 @@ import {
   DeleteObjectCommand, GetObjectCommand, PutObjectCommand, S3Client
 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
-import { createPool, createSql } from './database.mjs';
 import { loadLocalEnv } from './env.mjs';
 import { deleteAccountKycObjects, validateAccountKycStorageKeys } from './account-deletion.mjs';
 import { verifyCashfreeWebhookSignature } from './cashfree-webhook.mjs';
@@ -37,14 +37,16 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 loadLocalEnv();
 
 const databaseUrl = process.env.DATABASE_URL;
+const isCloudflareWorkers = process.env.CLOUDFLARE_WORKERS === '1';
 if (!databaseUrl) {
   // Do not exit on serverless platforms: static pages should still render and
   // API routes should return errors instead of taking the whole function down.
   console.error('DATABASE_URL is not configured; API routes will fail.');
 }
 
-const pool = createPool(databaseUrl);
-const sql = pool ? createSql(pool) : null;
+const pool = isCloudflareWorkers ? null : createPool(databaseUrl);
+const requestSqlScope = isCloudflareWorkers ? createRequestScopedSql() : null;
+const sql = requestSqlScope?.sql || (pool ? createSql(pool) : null);
 const app = express();
 app.use(express.json({
   limit: '1mb',
@@ -83,9 +85,8 @@ if (process.env.TRUST_PROXY_HOPS) {
     throw new Error('TRUST_PROXY_HOPS must be a positive integer.');
   }
   app.set('trust proxy', proxyHops);
-} else if (process.env.VERCEL === '1') {
-  // Vercel fronts functions with a proxy; trust one hop so req.ip is the
-  // real client IP and rate limiting keys per user, not per edge node.
+} else if (process.env.VERCEL === '1' || isCloudflareWorkers) {
+  // Vercel and the Cloudflare Worker adapter provide one trusted proxy hop.
   app.set('trust proxy', 1);
 }
 
@@ -505,7 +506,7 @@ const PUBLIC_API_PATHS = new Set([
 ]);
 app.use('/api', (req, res, next) => {
   // Surface a clear configuration error instead of a generic 500 when the
-  // deployment is missing DATABASE_URL (e.g. env vars not yet added on Vercel).
+  // deployment is missing DATABASE_URL.
   // Public config/health routes stay reachable so the frontend can still boot.
   const isPublicRoute = PUBLIC_API_PATHS.has(req.path)
     || req.path.startsWith('/local-preview/');
@@ -517,6 +518,37 @@ app.use('/api', (req, res, next) => {
   }
   next();
 });
+if (isCloudflareWorkers) {
+  app.use('/api', async (req, res, next) => {
+    if (!databaseUrl) return next();
+
+    const client = createClient(databaseUrl);
+    let closePromise;
+    const closeClient = () => {
+      if (!closePromise) {
+        closePromise = client.end().catch((error) => {
+          console.error('Cloudflare database client close failed:', error.code || error.name || 'connection error');
+        });
+      }
+      return closePromise;
+    };
+
+    try {
+      await client.connect();
+    } catch (error) {
+      console.error('Cloudflare database connection failed:', error.code || error.name || 'connection error');
+      await closeClient();
+      return res.status(503).json({
+        error: 'Database service is temporarily unavailable.',
+        code: 'database_unavailable'
+      });
+    }
+
+    res.once('finish', () => { void closeClient(); });
+    res.once('close', () => { void closeClient(); });
+    requestSqlScope.runWithSql(createSql(client, { transactionClient: true }), next);
+  });
+}
 // ---------- config / health ----------
 
 app.get('/api/config', (req, res) => {
@@ -1386,19 +1418,51 @@ app.post('/api/admin/accounts/:id/approve', requireSameOrigin, asyncRoute(async 
     return res.status(400).json({ error: 'Provide an approval reason of 1–500 characters.' });
   }
   const approved = await sql.begin(async (tx) => {
+    const [account] = await tx`
+      select id, role, status
+      from users
+      where id = ${req.params.id}
+      for update
+    `;
+    if (!account) {
+      return { approved: false, code: 'account_not_found', error: 'This account no longer exists.' };
+    }
+    if (account.role === 'admin') {
+      return { approved: false, code: 'admin_account', error: 'Admin accounts cannot be approved through this workflow.' };
+    }
+    if (account.status === 'approved') {
+      return { approved: true, code: 'already_approved', error: null };
+    }
+    if (account.status !== 'pending') {
+      return {
+        approved: false,
+        code: 'account_status_changed',
+        error: `This account is no longer pending; its current status is ${account.status}.`
+      };
+    }
     const [row] = await tx`
       update users
       set status = 'approved', updated_at = now(), session_version = session_version + 1
       where id = ${req.params.id} and status = 'pending' and role <> 'admin'
       returning id
     `;
-    if (!row) return false;
+    if (!row) {
+      return { approved: false, code: 'approval_failed', error: 'This account could not be approved.' };
+    }
     await writeAdminAudit(tx, req, 'account.approved', 'user', row.id, {
       from: 'pending', to: 'approved', reason
     });
-    return true;
+    return { approved: true, code: 'approved', error: null };
   });
-  res.json({ approved });
+  if (!approved.approved) {
+    const status = approved.code === 'account_not_found'
+      ? 404
+      : ['admin_account', 'account_status_changed'].includes(approved.code)
+        ? 409
+        : 500;
+    return res.status(status).json({ approved: false, error: approved.error, code: approved.code });
+  }
+  res.json({ approved: true, code: approved.code });
 }));
 
 app.post('/api/admin/accounts/:id/status', requireSameOrigin, asyncRoute(async (req, res) => {
@@ -2172,9 +2236,9 @@ app.use((error, req, res, next) => {
 
 export default app;
 
-// Vercel imports this module as a serverless function (api/index.mjs) and
-// provides its own listener; only bind a port for local/standalone runs.
-if (process.env.VERCEL !== '1') {
+// Vercel supplies its own listener; the Cloudflare adapter binds the app
+// through httpServerHandler. Only standalone Node.js runs bind here.
+if (process.env.VERCEL !== '1' && !isCloudflareWorkers) {
   app.listen(PORT, () => {
     console.log(`Connect Pharma HTML app listening on port ${PORT}`);
   });

@@ -11,6 +11,7 @@ npm-debug.log*
 !.env.example
 netlify/functions/*.local.*
 .vercel
+.wrangler/
 clerk-step.png
 
 .env

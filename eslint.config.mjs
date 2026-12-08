@@ -22,7 +22,7 @@ export default [
     }
   },
   {
-    files: ['server/**/*.mjs', 'scripts/**/*.mjs'],
+    files: ['server/**/*.mjs', 'scripts/**/*.mjs', 'cloudflare/**/*.mjs'],
     languageOptions: {
       ecmaVersion: 'latest',
       sourceType: 'module',

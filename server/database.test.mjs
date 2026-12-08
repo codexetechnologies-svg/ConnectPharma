@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createPool, createSql } from './database.mjs';
+import { createPool, createRequestScopedSql, createSql } from './database.mjs';
 
 test('database TLS certificate verification defaults to enabled', async () => {
   const previous = process.env.DATABASE_SSL_REJECT_UNAUTHORIZED;
@@ -111,4 +111,38 @@ test('transactions roll back and release when the callback fails', async () => {
 
   await assert.rejects(sql.begin(async () => { throw failure; }), failure);
   assert.deepEqual(events, ['BEGIN', 'ROLLBACK', 'RELEASE']);
+});
+
+test('transactions can use a request-scoped connected client', async () => {
+  const events = [];
+  const client = {
+    async query(text) {
+      events.push(text);
+      return { rows: [] };
+    }
+  };
+  const sql = createSql(client, { transactionClient: true });
+
+  await sql.begin(async (tx) => {
+    await tx`select ${'request-client'}`;
+  });
+
+  assert.deepEqual(events, ['BEGIN', 'select $1', 'COMMIT']);
+});
+
+test('request-scoped SQL uses only the client in the active async context', async () => {
+  const requestSql = createRequestScopedSql();
+  const calls = [];
+  const scopedSql = createSql({
+    async query(text, values) {
+      calls.push({ text, values });
+      return { rows: [{ value: values[0] }] };
+    }
+  });
+
+  await assert.rejects(requestSql.sql`select ${'outside'}`, /No request-scoped PostgreSQL client is active/);
+  const rows = await requestSql.runWithSql(scopedSql, () => requestSql.sql`select ${'inside'}`);
+
+  assert.deepEqual(rows, [{ value: 'inside' }]);
+  assert.deepEqual(calls, [{ text: 'select $1', values: ['inside'] }]);
 });
